@@ -134,13 +134,14 @@ class ParseTests(unittest.TestCase):
 
     def test_loose_requests(self):
         at = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=UK)
-        both = [("WCF", "STO"), ("STO", "WCF")]
+        both = [("WCF", "STO"), ("STO", "WCF")]  # mornings
+        back = [("STO", "WCF"), ("WCF", "STO")]  # from 12:00
         cases = {
             "Traincliff next wcf": ([("WCF", "STO")], NOW),
             "Traincliff next stop": ([("STO", "WCF")], NOW),
-            "Traincliff next": (both, NOW),
-            "Traincliff 2 pm": (both, at(15, 14, 0)),  # 2pm has passed: tomorrow
-            "Traincliff 14:00 tomorrow": (both, at(15, 14, 0)),
+            "Traincliff next": (back, NOW),
+            "Traincliff 2 pm": (back, at(15, 14, 0)),  # 2pm has passed: tomorrow
+            "Traincliff 14:00 tomorrow": (back, at(15, 14, 0)),
             "Traincliff to STO": ([("WCF", "STO")], NOW),
             "Traincliff to wcf from sto": ([("STO", "WCF")], NOW),
             "Traincliff barking": ([("BKG", "WCF"), ("BKG", "STO")], NOW),
@@ -148,8 +149,8 @@ class ParseTests(unittest.TestCase):
             "Traincliff what's the next train home from tottenham please": ([("STO", "WCF")], NOW),
             "Traincliff first train sunday": (both, at(20, 4, 0)),
             "Traincliff in the morning": (both, at(15, 6, 0)),
-            "Traincliff tonight": (both, NOW),
-            "Traincliff in 30 min": (both, at(14, 21, 50)),
+            "Traincliff tonight": (back, NOW),
+            "Traincliff in 30 min": (back, at(14, 21, 50)),
             "Traincliff westcliff 8am tomorrow": ([("WCF", "STO")], at(15, 8, 0)),
             "Traincliff 21/12 8.15 wcf sto": ([("WCF", "STO")], at(21, 8, 15)),
         }

@@ -126,6 +126,11 @@ def parse(text, now):
             pairs = [(code, other) for other in ONWARD[code]]
     else:
         pairs = [("WCF", "STO"), ("STO", "WCF")]
+    if len(pairs) == 2:
+        # Both ways: the way people usually go at that time first. Mornings towards
+        # South Tottenham, from 12:00 back towards Westcliff.
+        first = "STO" if when.hour < 12 else "WCF"
+        pairs.sort(key=lambda p: p[1] != first)
     return ("journey", pairs, when)
 
 
