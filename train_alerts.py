@@ -738,25 +738,52 @@ def status_reply(lines):
     return " ".join(format_problem(v, limit=300) for v in current.values())
 
 
-def reply_to(text, lines, now=None):
-    """The answer to a text that started with "Traincliff"."""
+FOLLOW_UP_MINUTES = 20  # the same request again within this time gives the journeys after
+
+
+def _same_request(text):
+    return " ".join(re.sub(r"[^a-z0-9:/ ]", " ", text.lower()).split())
+
+
+def reply_to(text, lines, now=None, memory=None, sender=None):
+    """The answer to a text that started with "Traincliff". `memory` keeps, per sender code,
+    the last journeys given, so asking the same again (or "Traincliff more") gives the ones after."""
     now = now or datetime.now(UK)
+    memory = memory if memory is not None else {}
     request = textback.parse(text, now)
+    last = memory.get(sender) if sender else None
+    if last and now - datetime.fromisoformat(last["at"]) > timedelta(minutes=FOLLOW_UP_MINUTES):
+        last = None
+    starts = {}
+    if request[0] == "more":
+        request = ("journey", [tuple(p) for p in last["pairs"]], now) if last else textback.parse("next", now)
+        starts = dict(last["after"]) if last else {}
+    elif request[0] == "journey" and last and last["text"] == _same_request(text):
+        starts = dict(last["after"])
     if request[0] == "status":
         return status_reply(lines)
     if request[0] == "journey":
         _, pairs, when = request
         key = os.environ.get("TFL_APP_KEY")
         count = textback.JOURNEYS if len(pairs) == 1 else 2  # both ways: 2 each, to keep the text short
-        replies = []
+        replies, after = [], {}
         for frm, to in pairs:
+            start = when
+            if f"{frm}>{to}" in starts:  # a follow-up: from just after the last journey given
+                start = datetime.fromisoformat(starts[f"{frm}>{to}"]) + timedelta(minutes=1)
             data = {"journeys": textback.plan_journeys(
-                frm, to, when, lambda a, b, w: textback.fetch_journeys(a, b, w, key), count)}
+                frm, to, start, lambda a, b, w: textback.fetch_journeys(a, b, w, key), count)}
             live = {}
             if os.environ.get("NR_LDB_KEY"):
                 live = textback.live_legs(data["journeys"], now,
                                           lambda a, b, w: live_trains.fetch_national_rail(a, b, w))
-            replies.append(textback.journey_reply(frm, to, when, data, live, count))
+            replies.append(textback.journey_reply(frm, to, start, data, live, count))
+            if data["journeys"]:
+                last_start = textback._dt(data["journeys"][-1]["startDateTime"])
+                after[f"{frm}>{to}"] = last_start.isoformat()
+        if sender:
+            memory[sender] = {"text": _same_request(text), "pairs": [list(p) for p in pairs],
+                              "after": after, "at": now.isoformat()}
         return " ".join(replies)
     if request[0] == "help":
         return textback.HELP
@@ -778,12 +805,16 @@ def answer_requests(state, lines, dry_run, now=None, answer=True):
         return
     if messages:
         state["_ask_since"] = messages[-1]["id"]
-    for request_id, text in textback.requests_in(messages, now):
+    memory = state.setdefault("_asks", {})
+    for sender, last in list(memory.items()):
+        if now - datetime.fromisoformat(last["at"]) > timedelta(hours=2):
+            del memory[sender]
+    for request_id, sender, text in textback.requests_in(messages, now):
         if not answer:
             print(f"Request {request_id} not answered (Shabbat).", flush=True)
             continue
         try:
-            reply = reply_to(text, lines, now)
+            reply = reply_to(text, lines, now, memory, sender)
         except Exception as e:
             print(f"Request {request_id} failed: {e}", file=sys.stderr, flush=True)
             reply = "Sorry, the train information couldn't be read just now. Please try again in a few minutes."

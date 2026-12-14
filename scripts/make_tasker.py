@@ -234,7 +234,16 @@ def textback_task():
         set_var("%rid", "%TIMEMS"),
         set_var("%TcPending", ";", [("%TcPending", REGEX, "^.{2000}")]),
         set_var("%TcPending", "%rid=%from;", append=True),
-        http_post("https://ntfy.sh/%TcTopic", "ASK %rid %SMSRB"),
+        # A random code per number ("u1734..."), so the checker can tell a follow-up
+        # ("Traincliff next" again gives later trains) without the number leaving the phone.
+        set_var("%TcSenders", ";", [("%TcSenders", REGEX, "^.{3000}")]),
+        find("%TcSenders", r"u\d+(?==\Q%from\E;)", "%sidm"),
+        set_var("%sid", "%sidm1"),
+        if_([("%sid", NOT_REGEX, r"^u\d+$")]),
+        set_var("%sid", "u%TIMEMS"),
+        set_var("%TcSenders", "%sid=%from;", append=True),
+        END_IF(),
+        http_post("https://ntfy.sh/%TcTopic", "ASK %rid %sid %SMSRB"),
     ]
 
 

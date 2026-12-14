@@ -66,6 +66,10 @@ FILLER = {"next", "train", "trains", "the", "please", "pls", "plz", "thanks", "t
 STATUS_WORDS = {"", "status", "update", "updates", "now", "live", "trains", "line", "lines", "service",
                 "how", "hows", "running"}
 HELP_WORDS = {"help", "?", "info", "commands", "options", "menu", "how to", "what can i text"}
+# Asking for the journeys after the ones just given.
+MORE_WORDS = {"more", "later", "again", "next again", "later ones", "more trains", "after that", "then",
+              "and then", "next one", "next ones", "the next one", "after", "later trains", "another",
+              "others", "other"}
 # Times of day: "tonight", "afternoon"...
 PARTS_OF_DAY = {"first": (4, 0), "early": (5, 0), "morning": (6, 0), "noon": (12, 0), "midday": (12, 0),
                 "lunchtime": (12, 0), "afternoon": (13, 0), "evening": (17, 0), "tonight": (18, 0),
@@ -87,6 +91,8 @@ def parse(text, now):
     words = " ".join(words.split())
     if words in HELP_WORDS or "help" in words.split():
         return ("help",)
+    if words in MORE_WORDS:
+        return ("more",)
     if words in STATUS_WORDS or set(words.split()) <= STATUS_WORDS | {"the", "is", "are", "please", "pls"}:
         return ("status",)
 
@@ -331,12 +337,20 @@ def describe_journey(journey, live=None):
 
 
 def journey_reply(frm, to, when, data, live=None, count=JOURNEYS):
+    """The text for one direction. The date given is the first journey's (the trains after
+    midnight are tomorrow's), and a journey on a later day than that gets its day added."""
     journeys = (data or {}).get("journeys") or []
-    head = f"{STATIONS[frm][1]} to {STATIONS[to][1]}, {when:%a %d %b}"
+    first = _dt(journeys[0].get("startDateTime")) if journeys else None
+    day = (first or when).date()
+    head = f"{STATIONS[frm][1]} to {STATIONS[to][1]}, {day:%a %d %b}"
     if not journeys:
         return head + ": no journeys found."
-    return head + ". " + " ".join(f"{i}) {describe_journey(j, live)}"
-                                  for i, j in enumerate(journeys[:count], 1))
+    parts = []
+    for n, j in enumerate(journeys[:count], 1):
+        start = _dt(j.get("startDateTime"))
+        label = f"{start:%a} " if start and start.date() != day else ""
+        parts.append(f"{n}) {label}{describe_journey(j, live)}")
+    return head + ". " + " ".join(parts)
 
 
 def live_legs(journeys, now, fetch_board, hours=30, status_hours=2):
@@ -390,15 +404,17 @@ def poll(topic, since, server="https://ntfy.sh", token=None):
 
 
 def requests_in(messages, now):
-    """[(request id, text)] for the "ASK <id> <text>" messages, leaving out old ones."""
+    """[(request id, sender code or None, text)] for the "ASK <id> [u<sender code>] <text>"
+    messages, leaving out old ones. The sender code is a random id the phone gives each
+    number, so a follow-up can be told apart without the number leaving the phone."""
     found = []
     for m in messages:
-        match = re.match(r"ASK (\d+) (.*)", m.get("message") or "", re.S)
+        match = re.match(r"ASK (\d+) (?:(u\d+) )?(.*)", m.get("message") or "", re.S)
         if not match:
             continue
         sent = datetime.fromtimestamp(m.get("time") or 0, UK)
         if now - sent > timedelta(minutes=MAX_AGE_MINUTES):
             print(f"Skipping old request {match.group(1)} from {sent:%H:%M}", flush=True)
             continue
-        found.append((match.group(1), match.group(2).strip()))
+        found.append((match.group(1), match.group(2), match.group(3).strip()))
     return found

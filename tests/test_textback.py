@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 import unittest
 from datetime import datetime, timedelta
@@ -212,7 +213,11 @@ class RequestTests(unittest.TestCase):
     def test_only_recent_ask_messages(self):
         messages = [self.message("Traincliff Alerts: c2c: Good Service."), self.message("ASK 17 Traincliff"),
                     self.message("REPLY 17 Traincliff: ..."), self.message("ASK 12 Traincliff", minutes_ago=30)]
-        self.assertEqual(textback.requests_in(messages, NOW), [("17", "Traincliff")])
+        self.assertEqual(textback.requests_in(messages, NOW), [("17", None, "Traincliff")])
+
+    def test_sender_code(self):
+        messages = [self.message("ASK 17 u1734 Traincliff next")]
+        self.assertEqual(textback.requests_in(messages, NOW), [("17", "u1734", "Traincliff next")])
 
     def test_answer_requests_replies_and_moves_on(self):
         state = {}
@@ -243,6 +248,42 @@ class RequestTests(unittest.TestCase):
              mock.patch.object(train_alerts, "send_ntfy", side_effect=lambda body, *a: sent.append(body)):
             train_alerts.answer_requests({}, ["c2c"], dry_run=False, now=NOW)
         self.assertTrue(sent[0].startswith("REPLY 5 Traincliff: Sorry, the train information couldn't be read"))
+
+
+class FollowUpTests(unittest.TestCase):
+    def ask(self, text, memory, sender="u1", minutes=0):
+        with mock.patch.dict(os.environ, {"NR_LDB_KEY": ""}), \
+             mock.patch.object(textback, "fetch_journeys", side_effect=lambda f, t, w, k: fake_tfl(f, t, w)):
+            return train_alerts.reply_to(text, ["c2c"], NOW + timedelta(minutes=minutes), memory, sender)
+
+    def starts(self, reply):
+        return re.findall(r"\d\) (\d\d:\d\d) to", reply)
+
+    def test_same_again_gives_later_journeys(self):
+        memory = {}
+        self.assertEqual(self.starts(self.ask("Traincliff WCF to STO", memory)), ["21:22", "21:52", "22:08"])
+        self.assertEqual(self.starts(self.ask("Traincliff WCF to STO", memory, minutes=2)), ["22:22"])
+
+    def test_more(self):
+        memory = {}
+        self.ask("Traincliff wcf sto", memory)
+        self.assertEqual(self.starts(self.ask("Traincliff more", memory, minutes=1)), ["22:22"])
+
+    def test_someone_else_or_much_later_starts_again(self):
+        memory = {}
+        self.ask("Traincliff WCF to STO", memory)
+        self.assertEqual(self.starts(self.ask("Traincliff WCF to STO", memory, sender="u2"))[0], "21:22")
+        self.assertEqual(self.starts(self.ask("Traincliff WCF to STO", memory, minutes=30))[0], "21:52")  # 21:22 has left
+
+    def test_after_midnight_gets_the_day(self):
+        late = {"journeys": [{"startDateTime": "2026-12-14T23:50:00", "arrivalDateTime": "2026-12-15T00:50:00",
+                              "duration": 60, "legs": []},
+                             {"startDateTime": "2026-12-15T04:26:00", "arrivalDateTime": "2026-12-15T05:59:00",
+                              "duration": 93, "legs": []}]}
+        reply = textback.journey_reply("WCF", "STO", NOW, late)
+        self.assertIn("Mon 14 Dec. 1) 23:50 to 00:50", reply)
+        self.assertIn("2) Tue 04:26 to 05:59", reply)
+        self.assertIn("Tue 15 Dec. 1) 04:26", textback.journey_reply("WCF", "STO", NOW, {"journeys": late["journeys"][1:]}))
 
 
 class SettingsTests(unittest.TestCase):
