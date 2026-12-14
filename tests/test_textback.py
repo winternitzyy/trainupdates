@@ -59,6 +59,57 @@ class BasildonFirstTests(unittest.TestCase):
         self.assertIn("Westcliff 21:10 (via Ockendon)", textback.describe_journey(found[0]))
 
 
+def single(frm, to, dep, arr, mode="national-rail", stops=None):
+    l = leg(frm, to, dep, arr, mode)
+    if stops:
+        l["path"] = {"stopPoints": [{"name": f"{s} Rail Station"} for s in stops]}
+    return {"startDateTime": f"2026-12-14T{dep}:00", "arrivalDateTime": f"2026-12-14T{arr}:00",
+            "duration": 0, "legs": [l]}
+
+
+C2C = [("21:22", "21:57"), ("21:38", "22:16"), ("21:52", "22:27"), ("22:08", "22:46"), ("22:22", "22:57")]
+SUFF = ["21:58", "22:09", "22:29", "22:49", "23:09"]
+
+
+def fake_tfl(frm, to, when):
+    """TfL's planner for a single train: every train leaving at or after `when`."""
+    hm = when.strftime("%H:%M")
+    if (frm, to) == ("WCF", "BKG"):
+        rows = [single("WCF", "BKG", d, a, stops=BASILDON) for d, a in C2C if d >= hm]
+    else:
+        rows = [single("BKG", "STO", d, f"{int(d[:2]) + (int(d[3:]) + 19) // 60:02d}:{(int(d[3:]) + 19) % 60:02d}",
+                       "overground") for d in SUFF if d >= hm]
+    return {"journeys": rows[:3]}
+
+
+class PlanTests(unittest.TestCase):
+    def test_one_minute_change_is_planned_and_marked(self):
+        plans = textback.plan_journeys("WCF", "STO", NOW, fake_tfl)
+        # 21:22 gets to Barking 21:57 and makes the 21:58: a 1 minute change.
+        self.assertEqual([(p["startDateTime"][11:16], p["change"]) for p in plans],
+                         [("21:22", 1), ("21:52", 2), ("22:08", 3)])
+        self.assertIn("Barking 21:57, quick change (1 min) to Barking 21:58",
+                      textback.describe_journey(plans[0]))
+        # The 21:38 also makes the 22:29 but leaves earlier, so it's left out.
+        self.assertIn("quick change (2 min) to Barking 22:29", textback.describe_journey(plans[1]))
+        self.assertEqual(plans[0]["duration"], 55)
+
+    def test_same_connection_keeps_the_later_train(self):
+        # Only one Suffragette after 22:00: both c2c trains make it, keep the later one.
+        def tfl(frm, to, when):
+            if (frm, to) == ("WCF", "BKG"):
+                return fake_tfl(frm, to, when)
+            return {"journeys": [single("BKG", "STO", "22:30", "22:49", "overground")]
+                    if when.strftime("%H:%M") <= "22:30" else []}
+        plans = textback.plan_journeys("WCF", "STO", NOW, tfl, count=1)
+        self.assertEqual(plans[0]["startDateTime"][11:16], "21:52")
+        self.assertEqual(plans[0]["change"], 3)
+
+    def test_barking_journeys_are_not_joined(self):
+        plans = textback.plan_journeys("WCF", "BKG", NOW, fake_tfl)
+        self.assertEqual([p["startDateTime"][11:16] for p in plans], ["21:22", "21:38", "21:52"])
+
+
 class ParseTests(unittest.TestCase):
     def test_status(self):
         for text in ("Traincliff", "traincliff status", "TRAINCLIFF Status.", " Traincliff: now"):

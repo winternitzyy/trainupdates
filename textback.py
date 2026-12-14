@@ -25,6 +25,10 @@ USER_AGENT = "trainupdates/1.0 (+https://github.com/winternitzyy/trainupdates)"
 JOURNEY_URL = "https://api.tfl.gov.uk/Journey/JourneyResults/{frm}/to/{to}"
 MAX_AGE_MINUTES = 10  # older requests (e.g. sent while the checker was restarting) get no reply
 JOURNEYS = 3
+# Shortest change at Barking we plan for: someone who knows the station makes it even
+# when TfL's planner wouldn't. Changes under QUICK_CHANGE minutes are marked in the reply.
+MIN_CHANGE = 1
+QUICK_CHANGE = 4
 
 # Station code -> (TfL stop id, name used in replies)
 STATIONS = {
@@ -184,6 +188,59 @@ def find_journeys(frm, to, when, fetch, count=JOURNEYS, pages=3):
     return (main or long)[:count]
 
 
+def _dt(value):
+    try:
+        return datetime.fromisoformat(value).replace(tzinfo=UK)
+    except (TypeError, ValueError):
+        return None
+
+
+def _minutes(a, b):
+    return int((b - a).total_seconds() // 60)
+
+
+def plan_journeys(frm, to, when, fetch, count=JOURNEYS):
+    """Full journeys between Westcliff and South Tottenham, changing at Barking with as
+    little as MIN_CHANGE minutes, which TfL's planner won't plan. Each half is asked for
+    separately: the c2c half through find_journeys (Basildon line first), the Suffragette
+    half from the time the first train gets to Barking. Journeys to or from Barking itself
+    are just find_journeys. Each journey gets "change": minutes at Barking."""
+    if "BKG" in (frm, to):
+        return find_journeys(frm, to, when, fetch, count)
+    plans, start, last_key = {}, when, None
+    for _ in range(count + 3):
+        firsts = find_journeys(frm, "BKG", start, fetch, count)
+        if not firsts:
+            break
+        for first in firsts:
+            arrive = _dt(first.get("arrivalDateTime"))
+            if arrive is None:
+                continue
+            seconds = find_journeys("BKG", to, arrive + timedelta(minutes=MIN_CHANGE), fetch, 1)
+            if not seconds:
+                continue
+            second = seconds[0]
+            leave, end = _dt(second.get("startDateTime")), _dt(second.get("arrivalDateTime"))
+            begin = _dt(first.get("startDateTime"))
+            if None in (leave, end, begin):
+                continue
+            journey = {"startDateTime": first["startDateTime"], "arrivalDateTime": second["arrivalDateTime"],
+                       "duration": _minutes(begin, end), "change": _minutes(arrive, leave),
+                       "legs": train_legs(first) + train_legs(second)}
+            # Two first trains making the same connection: keep the one that leaves later.
+            key = last_key = second["arrivalDateTime"]
+            if key not in plans or plans[key]["startDateTime"] < journey["startDateTime"]:
+                plans[key] = journey
+        # Done once a later first train can only connect into later journeys than ours.
+        if len(plans) >= count and last_key and last_key > sorted(plans)[count - 1]:
+            break
+        last = _dt(firsts[-1].get("startDateTime"))
+        if last is None:
+            break
+        start = last + timedelta(minutes=1)
+    return sorted(plans.values(), key=lambda j: j["startDateTime"])[:count]
+
+
 def describe_journey(journey, live=None):
     """"21:22 to 22:28 (66 min): Westcliff 21:22 platform 2 (on time) to Barking 21:57,
     change to Barking 22:09 platform 7 to South Tottenham 22:28." `live` maps a leg's
@@ -201,8 +258,11 @@ def describe_journey(journey, live=None):
         if info.get("status"):
             text += f" ({info['status']})"
         parts.append(f"{text} to {_name(arr)} {_hm(leg.get('arrivalTime'))}")
+    change = journey.get("change")
+    joint = (f", quick change ({change} min) to " if change is not None and change < QUICK_CHANGE
+             else ", change to ")
     return (f"{_hm(journey.get('startDateTime'))} to {_hm(journey.get('arrivalDateTime'))} "
-            f"({journey.get('duration', '?')} min): " + ", change to ".join(parts) + ".")
+            f"({journey.get('duration', '?')} min): " + joint.join(parts) + ".")
 
 
 def journey_reply(frm, to, when, data, live=None, count=JOURNEYS):

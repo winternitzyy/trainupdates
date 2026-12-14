@@ -714,7 +714,7 @@ def reply_to(text, lines, now=None):
     if request[0] == "journey":
         _, frm, to, when = request
         key = os.environ.get("TFL_APP_KEY")
-        data = {"journeys": textback.find_journeys(
+        data = {"journeys": textback.plan_journeys(
             frm, to, when, lambda a, b, w: textback.fetch_journeys(a, b, w, key))}
         live = {}
         if os.environ.get("NR_LDB_KEY"):
