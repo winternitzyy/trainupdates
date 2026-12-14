@@ -37,7 +37,7 @@ for frm, to, when in (("WCF", "STO", now), ("STO", "WCF", now), ("WCF", "STO", s
     if status != 200:
         print(json.dumps(data)[:1500])
         continue
-    for j in (data.get("journeys") or [])[:3]:
+    for j in (data.get("journeys") or [])[:6]:
         print(f"-- {hm(j.get('startDateTime'))} -> {hm(j.get('arrivalDateTime'))}, {j.get('duration')} min")
         for leg in j.get("legs") or []:
             dep, arr = leg.get("departurePoint") or {}, leg.get("arrivalPoint") or {}
@@ -45,7 +45,9 @@ for frm, to, when in (("WCF", "STO", now), ("STO", "WCF", now), ("WCF", "STO", s
             print(f"   {hm(leg.get('departureTime'))} {dep.get('commonName')} [{dep.get('platformName') or ''}] -> "
                   f"{hm(leg.get('arrivalTime'))} {arr.get('commonName')} [{arr.get('platformName') or ''}] | "
                   f"mode={(leg.get('mode') or {}).get('id')} route={route} disrupted={leg.get('isDisrupted')}")
-            print(f"     {(leg.get('instruction') or {}).get('summary')}")
+            print(f"     {(leg.get('instruction') or {}).get('summary')} | {(leg.get('instruction') or {}).get('detailed')}")
+            stops = [p.get("name") for p in ((leg.get("path") or {}).get("stopPoints") or [])]
+            print(f"     stops: {stops}")
             for d in leg.get("disruptions") or []:
                 print(f"     ! {d.get('category')}: {(d.get('description') or '')[:200]}")
             for w in leg.get("plannedWorks") or []:
