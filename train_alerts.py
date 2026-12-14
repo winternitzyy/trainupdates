@@ -765,7 +765,12 @@ def reply_to(text, lines, now=None, memory=None, sender=None):
     if request[0] == "journey":
         _, pairs, when = request
         key = os.environ.get("TFL_APP_KEY")
-        count = textback.JOURNEYS if len(pairs) == 1 else 2  # both ways: 2 each, to keep the text short
+        # "next" means just the next train; otherwise 3, or 2 each way to keep the text short.
+        if re.search(r"\bnext\b", text, re.I) or (request[0] == "journey" and starts and last
+                                                   and re.search(r"\bnext\b", last["text"])):
+            count = 1
+        else:
+            count = textback.JOURNEYS if len(pairs) == 1 else 2
         replies, after = [], {}
         for frm, to in pairs:
             start = when

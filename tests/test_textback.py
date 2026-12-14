@@ -264,6 +264,12 @@ class FollowUpTests(unittest.TestCase):
         self.assertEqual(self.starts(self.ask("Traincliff WCF to STO", memory)), ["21:22", "21:52", "22:08"])
         self.assertEqual(self.starts(self.ask("Traincliff WCF to STO", memory, minutes=2)), ["22:22"])
 
+    def test_next_is_one_train(self):
+        memory = {}
+        self.assertEqual(self.starts(self.ask("Traincliff next wcf", memory)), ["21:22"])
+        self.assertEqual(self.starts(self.ask("Traincliff next wcf", memory, minutes=1)), ["21:52"])
+        self.assertEqual(self.starts(self.ask("Traincliff more", memory, minutes=2)), ["22:08"])
+
     def test_more(self):
         memory = {}
         self.ask("Traincliff wcf sto", memory)
