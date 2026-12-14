@@ -39,39 +39,88 @@ STATIONS = {
 ALIASES = {
     "wcf": "WCF", "westcliff": "WCF", "westcliff-on-sea": "WCF", "westcliff on sea": "WCF",
     "bkg": "BKG", "barking": "BKG",
+    "westcliffe": "WCF", "westclif": "WCF", "west cliff": "WCF", "wesrcliff": "WCF", "wc": "WCF",
+    "barkin": "BKG", "barkng": "BKG",
     "sto": "STO", "south tottenham": "STO", "tottenham": "STO", "s tottenham": "STO",
+    "stop": "STO",  # phones autocorrect "sto" to "stop"
+    "south tott": "STO", "s tott": "STO", "tott": "STO", "stotts": "STO", "sth tottenham": "STO",
+    "s. tottenham": "STO", "southtottenham": "STO", "south tottanham": "STO",
 }
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
-HELP = ("Text Traincliff to get how c2c and the Suffragette line are running. "
-        "For journeys text e.g. Traincliff WCF to STO, or add a time or day: "
-        "Traincliff STO to WCF 18:30, Traincliff WCF to STO tomorrow 8:15, "
-        "Traincliff WCF to STO sun 10:00. Stations: WCF, BKG, STO.")
+HELP = ("Text Traincliff for how c2c and the Suffragette line are running. For train times add "
+        "stations, a time or a day in any order, e.g. Traincliff WCF to STO, Traincliff next, "
+        "Traincliff next WCF, Traincliff to STO, Traincliff 2pm, Traincliff 14:00 tomorrow, "
+        "Traincliff STO sunday 10am, Traincliff first train friday, Traincliff in 30 min. "
+        "Stations: WCF, BKG, STO.")
 
 
 # ---------------------------------------------------------------- reading requests
 
+# Words that carry no meaning in a request ("Traincliff what's the next train from WCF please").
+FILLER = {"next", "train", "trains", "the", "please", "pls", "plz", "thanks", "thx", "from", "to", "going",
+          "go", "get", "me", "a", "i", "want", "need", "journey", "journeys", "route", "times", "time", "when",
+          "whats", "what", "is", "are", "there", "any", "departures", "leaving", "departing", "for", "and",
+          "home", "back", "today", "can", "you", "tell", "give", "send", "my", "of", "s", "on", "at", "after",
+          "about", "around", "approx", "by", "it", "us", "one", "ones", "service", "services"}
+STATUS_WORDS = {"", "status", "update", "updates", "now", "live", "trains", "line", "lines", "service",
+                "how", "hows", "running"}
+HELP_WORDS = {"help", "?", "info", "commands", "options", "menu", "how to", "what can i text"}
+# Times of day: "tonight", "afternoon"...
+PARTS_OF_DAY = {"first": (4, 0), "early": (5, 0), "morning": (6, 0), "noon": (12, 0), "midday": (12, 0),
+                "lunchtime": (12, 0), "afternoon": (13, 0), "evening": (17, 0), "tonight": (18, 0),
+                "night": (20, 0)}
+# From a station alone, where people are going (Barking: both ways).
+ONWARD = {"WCF": ["STO"], "STO": ["WCF"], "BKG": ["WCF", "STO"]}
+
+
 def parse(text, now):
-    """("status",), ("help",), ("journey", from, to, when) or ("unknown",) for a text."""
+    """What a text asks for: ("status",), ("help",), ("unknown",) or
+    ("journey", [(from, to), ...], when). Stations, a time and a day can come in any
+    order, with or without "to"/"from", and other words are ignored:
+      WCF to STO, sto wcf, to STO, from Barking, next wcf, westcliff 2pm,
+      14:00 tomorrow (both ways), next (both ways), first train sunday, tonight..."""
     words = re.sub(r"^\s*traincliff\b[\s:,.-]*", "", text.strip(), flags=re.I).strip().lower()
-    words = re.sub(r"[.!?]+$", "", words).strip()
-    if words in ("", "status", "update", "now", "live", "trains"):
-        return ("status",)
-    if words in ("help", "?", "info", "commands"):
+    words = re.sub(r"\s*(->|→|>|–|—)\s*|\s+-\s+", " to ", words)
+    words = re.sub(r"[!?,;'\"()]+", " ", words)
+    words = re.sub(r"\.(?!\d)", " ", words)  # keep 18.30
+    words = " ".join(words.split())
+    if words in HELP_WORDS or "help" in words.split():
         return ("help",)
-    found = []  # (position, code)
+    if words in STATUS_WORDS or set(words.split()) <= STATUS_WORDS | {"the", "is", "are", "please", "pls"}:
+        return ("status",)
+
+    found = []  # (start, end, code, "to" / "from" / None)
     for alias in sorted(ALIASES, key=len, reverse=True):
         for m in re.finditer(rf"(?<![a-z]){re.escape(alias)}(?![a-z])", words):
-            if not any(s <= m.start() < e for s, e, _ in found):
-                found.append((m.start(), m.end(), ALIASES[alias]))
+            if not any(st <= m.start() < en for st, en, _, _ in found):
+                before = words[:m.start()].split()
+                mark = before[-1] if before and before[-1] in ("to", "from") else None
+                found.append((m.start(), m.end(), ALIASES[alias], mark))
     found.sort()
-    if len(found) < 2 or found[0][2] == found[1][2]:
-        return ("unknown",)
-    rest = words[found[1][1]:]
-    when = parse_when(rest, now)
+    rest = words
+    for st, en, _, _ in sorted(found, reverse=True):
+        rest = rest[:st] + " " + rest[en:]
+
+    when = parse_when(" ".join(w for w in rest.split() if w not in FILLER), now)
     if when is None:
         return ("unknown",)
-    return ("journey", found[0][2], found[1][2], when)
+
+    codes = [(code, mark) for _, _, code, mark in found]
+    if len(codes) > 2 or (len(codes) == 2 and codes[0][0] == codes[1][0]):
+        return ("unknown",)
+    if len(codes) == 2:
+        (a, mark_a), (b, mark_b) = codes
+        pairs = [(b, a)] if mark_a == "to" or mark_b == "from" else [(a, b)]
+    elif len(codes) == 1:
+        code, mark = codes[0]
+        if mark == "to":
+            pairs = [(other, code) for other in ONWARD[code]]
+        else:
+            pairs = [(code, other) for other in ONWARD[code]]
+    else:
+        pairs = [("WCF", "STO"), ("STO", "WCF")]
+    return ("journey", pairs, when)
 
 
 def parse_when(text, now):
@@ -100,6 +149,19 @@ def parse_when(text, now):
             day = now.date() + timedelta(days=ahead)
             text = text[:m.start()] + text[m.end():]
     text = re.sub(r"\b(at|from|on|leaving|today)\b", "", text).strip()
+    named_day = day != now.date()
+    text = re.sub(r"^in\s+(?!\d|an?\b|half\b)", "", text).strip()  # "in the morning"
+    m = re.fullmatch(r"in\s+(\d+|an|a|half an)\s*(min|mins|minutes|m|hour|hours|hr|hrs|h)", text)
+    if m:
+        n = {"an": 1, "a": 1, "half an": 0.5}.get(m.group(1)) or int(m.group(1))
+        return now + timedelta(minutes=n * (60 if m.group(2).startswith("h") else 1))
+    for part, (h, mi) in PARTS_OF_DAY.items():
+        if re.fullmatch(rf"(this\s+)?{part}", text):
+            when = datetime.combine(day, datetime.min.time(), UK).replace(hour=h, minute=mi)
+            if not named_day and when < now:
+                # "tonight" at 21:00 means now; "morning" at 21:00 means tomorrow morning.
+                return now if part in ("evening", "tonight", "night") else when + timedelta(days=1)
+            return when
     if not text:
         if day == now.date():
             return now
@@ -114,7 +176,10 @@ def parse_when(text, now):
         hour = 0
     if hour > 23 or minute > 59:
         return None
-    return datetime.combine(day, datetime.min.time(), UK).replace(hour=hour, minute=minute)
+    when = datetime.combine(day, datetime.min.time(), UK).replace(hour=hour, minute=minute)
+    if not named_day and when < now - timedelta(hours=1):
+        when += timedelta(days=1)  # "8:00" texted in the evening means tomorrow morning
+    return when
 
 
 # ---------------------------------------------------------------- journeys

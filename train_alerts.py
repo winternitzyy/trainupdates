@@ -745,15 +745,19 @@ def reply_to(text, lines, now=None):
     if request[0] == "status":
         return status_reply(lines)
     if request[0] == "journey":
-        _, frm, to, when = request
+        _, pairs, when = request
         key = os.environ.get("TFL_APP_KEY")
-        data = {"journeys": textback.plan_journeys(
-            frm, to, when, lambda a, b, w: textback.fetch_journeys(a, b, w, key))}
-        live = {}
-        if os.environ.get("NR_LDB_KEY"):
-            live = textback.live_legs((data or {}).get("journeys") or [], now,
-                                      lambda a, b, w: live_trains.fetch_national_rail(a, b, w))
-        return textback.journey_reply(frm, to, when, data, live)
+        count = textback.JOURNEYS if len(pairs) == 1 else 2  # both ways: 2 each, to keep the text short
+        replies = []
+        for frm, to in pairs:
+            data = {"journeys": textback.plan_journeys(
+                frm, to, when, lambda a, b, w: textback.fetch_journeys(a, b, w, key), count)}
+            live = {}
+            if os.environ.get("NR_LDB_KEY"):
+                live = textback.live_legs(data["journeys"], now,
+                                          lambda a, b, w: live_trains.fetch_national_rail(a, b, w))
+            replies.append(textback.journey_reply(frm, to, when, data, live, count))
+        return " ".join(replies)
     if request[0] == "help":
         return textback.HELP
     return "Sorry, I didn't understand that. " + textback.HELP

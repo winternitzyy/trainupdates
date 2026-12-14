@@ -119,20 +119,44 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(parse("Traincliff help", NOW), ("help",))
 
     def test_journey_now(self):
-        self.assertEqual(parse("Traincliff WCF to STO", NOW), ("journey", "WCF", "STO", NOW))
-        self.assertEqual(parse("traincliff south tottenham westcliff", NOW), ("journey", "STO", "WCF", NOW))
+        self.assertEqual(parse("Traincliff WCF to STO", NOW), ("journey", [("WCF", "STO")], NOW))
+        self.assertEqual(parse("traincliff south tottenham westcliff", NOW), ("journey", [("STO", "WCF")], NOW))
 
     def test_journey_later(self):
         at = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=UK)
-        self.assertEqual(parse("Traincliff STO to WCF 18:30", NOW)[3], at(14, 18, 30))
-        self.assertEqual(parse("Traincliff WCF to STO tomorrow 8:15", NOW)[3], at(15, 8, 15))
-        self.assertEqual(parse("Traincliff WCF to STO sun 10:00", NOW)[3], at(20, 10, 0))
-        self.assertEqual(parse("Traincliff WCF to STO 21/12 0745", NOW)[3], at(21, 7, 45))
-        self.assertEqual(parse("Traincliff WCF to STO at 6pm", NOW)[3], at(14, 18, 0))
-        self.assertEqual(parse("Traincliff WCF to STO wednesday", NOW)[3], at(16, 6, 0))
+        self.assertEqual(parse("Traincliff STO to WCF 18:30", NOW)[2], at(15, 18, 30))  # passed: tomorrow
+        self.assertEqual(parse("Traincliff WCF to STO tomorrow 8:15", NOW)[2], at(15, 8, 15))
+        self.assertEqual(parse("Traincliff WCF to STO sun 10:00", NOW)[2], at(20, 10, 0))
+        self.assertEqual(parse("Traincliff WCF to STO 21/12 0745", NOW)[2], at(21, 7, 45))
+        self.assertEqual(parse("Traincliff WCF to STO at 6pm", NOW)[2], at(15, 18, 0))
+        self.assertEqual(parse("Traincliff WCF to STO wednesday", NOW)[2], at(16, 6, 0))
+
+    def test_loose_requests(self):
+        at = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=UK)
+        both = [("WCF", "STO"), ("STO", "WCF")]
+        cases = {
+            "Traincliff next wcf": ([("WCF", "STO")], NOW),
+            "Traincliff next stop": ([("STO", "WCF")], NOW),
+            "Traincliff next": (both, NOW),
+            "Traincliff 2 pm": (both, at(15, 14, 0)),  # 2pm has passed: tomorrow
+            "Traincliff 14:00 tomorrow": (both, at(15, 14, 0)),
+            "Traincliff to STO": ([("WCF", "STO")], NOW),
+            "Traincliff to wcf from sto": ([("STO", "WCF")], NOW),
+            "Traincliff barking": ([("BKG", "WCF"), ("BKG", "STO")], NOW),
+            "Traincliff WCF -> STO": ([("WCF", "STO")], NOW),
+            "Traincliff what's the next train home from tottenham please": ([("STO", "WCF")], NOW),
+            "Traincliff first train sunday": (both, at(20, 4, 0)),
+            "Traincliff in the morning": (both, at(15, 6, 0)),
+            "Traincliff tonight": (both, NOW),
+            "Traincliff in 30 min": (both, at(14, 21, 50)),
+            "Traincliff westcliff 8am tomorrow": ([("WCF", "STO")], at(15, 8, 0)),
+            "Traincliff 21/12 8.15 wcf sto": ([("WCF", "STO")], at(21, 8, 15)),
+        }
+        for text, (pairs, when) in cases.items():
+            self.assertEqual(parse(text, NOW), ("journey", pairs, when), text)
 
     def test_not_understood(self):
-        for text in ("Traincliff WCF", "Traincliff WCF to WCF", "Traincliff WCF to STO next week",
+        for text in ("Traincliff WCF to WCF", "Traincliff WCF to STO next week",
                      "Traincliff hello", "Traincliff WCF to STO 25:00"):
             self.assertEqual(parse(text, NOW), ("unknown",), text)
 
