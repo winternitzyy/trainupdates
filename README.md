@@ -87,6 +87,25 @@ On the phone:
 
 Optional pause by text: add profiles **Event → Phone → Received Text** (Sender: your number, Content `STOP` / `START`) whose tasks run **Tasker → Profile Status**, Name `Train alerts`, Set Off / On.
 
+## Text-back: ask the phone for trains
+
+Anyone in the phone's **Traincliff** contact label can text the phone and get an answer within about 20 seconds:
+
+- `Traincliff` or `Traincliff status` – the status of c2c and the Suffragette line, with the next trains on all 4 legs.
+- `Traincliff WCF to STO` – the next 3 full journeys, with the change at Barking, platforms and live delays (from the departure boards, for trains in the next 2 hours).
+- `Traincliff STO to WCF 18:30`, `... tomorrow 8am`, `... friday`, `... 24/12` – journeys for a later time or day (a day with no time means 06:00).
+- `Traincliff help` – the list of commands.
+
+How it works: the Tasker task *Traincliff text-back* posts `ASK <id> <text>` to the ntfy topic. Only the id goes to ntfy; the sender's number stays on the phone. The checker reads the topic every 10 seconds and posts `REPLY <id> <answer>`, and Tasker texts the answer back to the number that asked (Sim 2 for people in the Women label, otherwise Sim 1). Requests older than 10 minutes, and requests on Shabbat and Yom Tov, are not answered.
+
+Test it without the phone: **Actions → Send test SMS**, choose *Text-back*, type the question and tick *dry run*.
+
+## Phone settings sent through ntfy
+
+`tasker/settings.json` holds the Textcliff keyword, the bounce text and the footer. The checker posts it as `SETTINGS {...}` whenever it changes, and once a day. Tasker saves it (and the ntfy topic) in `%TcSettings` / `%TcTopic`, so changing the file in GitHub updates the phone without importing anything. With no internet the phone keeps using the saved copy. `{name}`, `{number}`, `{time}` and `{date}` in the footer become the sender's name, number, time and date.
+
+The Tasker project is made by `python scripts/make_tasker.py`, which writes `tasker/Textcliff.prj.xml`.
+
 ## Example messages
 
 ```

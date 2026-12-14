@@ -1,0 +1,5 @@
+{
+  "keyword": "textcliff",
+  "bounce": "Your message was not sent. Please include the word Textcliff in your message.",
+  "footer": "Sent by {name} {number}\n{time} {date}"
+}

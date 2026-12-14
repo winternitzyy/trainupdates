@@ -1,0 +1,154 @@
+import json
+import os
+import sys
+import unittest
+from datetime import datetime, timedelta
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+import textback
+import train_alerts
+from textback import UK, parse
+
+NOW = datetime(2026, 12, 14, 21, 20, tzinfo=UK)  # a Monday
+
+
+def leg(frm, to, dep, arr, mode="national-rail"):
+    return {"departurePoint": {"commonName": f"{textback.STATIONS[frm][1]} Rail Station",
+                               "naptanId": textback.STATIONS[frm][0], "platformName": ""},
+            "arrivalPoint": {"commonName": f"{textback.STATIONS[to][1]} Rail Station",
+                             "naptanId": textback.STATIONS[to][0], "platformName": ""},
+            "departureTime": f"2026-12-14T{dep}:00", "arrivalTime": f"2026-12-14T{arr}:00",
+            "mode": {"id": mode}, "isDisrupted": mode == "overground"}
+
+
+# Shape of TfL's Journey Planner answer for Westcliff to South Tottenham.
+JOURNEYS = {"journeys": [
+    {"startDateTime": "2026-12-14T21:22:00", "arrivalDateTime": "2026-12-14T22:28:00", "duration": 66,
+     "legs": [leg("WCF", "BKG", "21:22", "21:57"), leg("BKG", "STO", "22:09", "22:28", "overground")]},
+    {"startDateTime": "2026-12-14T21:38:00", "arrivalDateTime": "2026-12-14T22:48:00", "duration": 70,
+     "legs": [leg("WCF", "BKG", "21:38", "22:16"), leg("BKG", "STO", "22:29", "22:48", "overground")]},
+]}
+
+
+class ParseTests(unittest.TestCase):
+    def test_status(self):
+        for text in ("Traincliff", "traincliff status", "TRAINCLIFF Status.", " Traincliff: now"):
+            self.assertEqual(parse(text, NOW), ("status",), text)
+
+    def test_help(self):
+        self.assertEqual(parse("Traincliff help", NOW), ("help",))
+
+    def test_journey_now(self):
+        self.assertEqual(parse("Traincliff WCF to STO", NOW), ("journey", "WCF", "STO", NOW))
+        self.assertEqual(parse("traincliff south tottenham westcliff", NOW), ("journey", "STO", "WCF", NOW))
+
+    def test_journey_later(self):
+        at = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=UK)
+        self.assertEqual(parse("Traincliff STO to WCF 18:30", NOW)[3], at(14, 18, 30))
+        self.assertEqual(parse("Traincliff WCF to STO tomorrow 8:15", NOW)[3], at(15, 8, 15))
+        self.assertEqual(parse("Traincliff WCF to STO sun 10:00", NOW)[3], at(20, 10, 0))
+        self.assertEqual(parse("Traincliff WCF to STO 21/12 0745", NOW)[3], at(21, 7, 45))
+        self.assertEqual(parse("Traincliff WCF to STO at 6pm", NOW)[3], at(14, 18, 0))
+        self.assertEqual(parse("Traincliff WCF to STO wednesday", NOW)[3], at(16, 6, 0))
+
+    def test_not_understood(self):
+        for text in ("Traincliff WCF", "Traincliff WCF to WCF", "Traincliff WCF to STO next week",
+                     "Traincliff hello", "Traincliff WCF to STO 25:00"):
+            self.assertEqual(parse(text, NOW), ("unknown",), text)
+
+
+class JourneyTests(unittest.TestCase):
+    def test_reply_with_live_platforms(self):
+        board = {"trainServices": [
+            {"std": "2026-12-14T21:22:00", "etd": "2026-12-14T21:25:00", "platform": "2"},
+            {"std": "2026-12-14T21:38:00", "etd": "2026-12-14T21:38:00", "platform": "1"},
+            {"std": "2026-12-14T22:09:00", "etd": "2026-12-14T22:09:00", "platform": "7"},
+            {"std": "2026-12-14T22:29:00", "isCancelled": True, "platform": "7"},
+        ]}
+        live = textback.live_legs(JOURNEYS["journeys"], NOW, lambda frm, to: board)
+        self.assertEqual(textback.journey_reply("WCF", "STO", NOW, JOURNEYS, live),
+                         "Westcliff to South Tottenham, Mon 14 Dec. "
+                         "1) 21:22 to 22:28 (66 min): Westcliff 21:22 platform 2 (3 minutes delayed) to "
+                         "Barking 21:57, change to Barking 22:09 platform 7 (on time) to South Tottenham 22:28. "
+                         "2) 21:38 to 22:48 (70 min): Westcliff 21:38 platform 1 (on time) to Barking 22:16, "
+                         "change to Barking 22:29 platform 7 (cancelled) to South Tottenham 22:48.")
+
+    def test_reply_without_boards(self):
+        def broken(frm, to):
+            raise OSError("down")
+        live = textback.live_legs(JOURNEYS["journeys"], NOW, broken)
+        self.assertEqual(live, {})
+        self.assertTrue(textback.journey_reply("WCF", "STO", NOW, JOURNEYS, live).startswith(
+            "Westcliff to South Tottenham, Mon 14 Dec. 1) 21:22 to 22:28 (66 min): Westcliff 21:22 to Barking 21:57, "
+            "change to Barking 22:09 to South Tottenham 22:28."))
+
+    def test_trains_more_than_2_hours_away_are_not_looked_up(self):
+        calls = []
+        textback.live_legs(JOURNEYS["journeys"], NOW - timedelta(hours=3), lambda f, t: calls.append(f))
+        self.assertEqual(calls, [])
+
+    def test_no_journeys(self):
+        self.assertEqual(textback.journey_reply("WCF", "STO", NOW, {"journeys": []}),
+                         "Westcliff to South Tottenham, Mon 14 Dec: no journeys found.")
+
+
+class RequestTests(unittest.TestCase):
+    def message(self, text, minutes_ago=0, id="m1"):
+        return {"event": "message", "id": id, "message": text,
+                "time": int((NOW - timedelta(minutes=minutes_ago)).timestamp())}
+
+    def test_only_recent_ask_messages(self):
+        messages = [self.message("Traincliff Alerts: c2c: Good Service."), self.message("ASK 17 Traincliff"),
+                    self.message("REPLY 17 Traincliff: ..."), self.message("ASK 12 Traincliff", minutes_ago=30)]
+        self.assertEqual(textback.requests_in(messages, NOW), [("17", "Traincliff")])
+
+    def test_answer_requests_replies_and_moves_on(self):
+        state = {}
+        sent = []
+        messages = [self.message("ASK 17 Traincliff help", id="a"), self.message("REPLY 17 x", id="b")]
+        with mock.patch.dict(os.environ, {"NTFY_TOPIC": "t"}), \
+             mock.patch.object(textback, "poll", return_value=messages) as poll, \
+             mock.patch.object(train_alerts, "send_ntfy", side_effect=lambda body, *a: sent.append(body)):
+            train_alerts.answer_requests(state, ["c2c"], dry_run=False, now=NOW)
+        self.assertEqual(poll.call_args[0][1], "10m")
+        self.assertEqual(state["_ask_since"], "b")
+        self.assertEqual(sent, ["REPLY 17 Traincliff: " + textback.HELP])
+
+    def test_nothing_answered_over_shabbat(self):
+        state = {}
+        with mock.patch.dict(os.environ, {"NTFY_TOPIC": "t"}), \
+             mock.patch.object(textback, "poll", return_value=[self.message("ASK 17 Traincliff", id="a")]), \
+             mock.patch.object(train_alerts, "send_ntfy") as send:
+            train_alerts.answer_requests(state, ["c2c"], dry_run=False, now=NOW, answer=False)
+        send.assert_not_called()
+        self.assertEqual(state["_ask_since"], "a")
+
+    def test_failed_lookup_says_sorry(self):
+        sent = []
+        with mock.patch.dict(os.environ, {"NTFY_TOPIC": "t"}), \
+             mock.patch.object(textback, "poll", return_value=[self.message("ASK 5 Traincliff WCF to STO")]), \
+             mock.patch.object(textback, "fetch_journeys", side_effect=OSError("down")), \
+             mock.patch.object(train_alerts, "send_ntfy", side_effect=lambda body, *a: sent.append(body)):
+            train_alerts.answer_requests({}, ["c2c"], dry_run=False, now=NOW)
+        self.assertTrue(sent[0].startswith("REPLY 5 Traincliff: Sorry, the train information couldn't be read"))
+
+
+class SettingsTests(unittest.TestCase):
+    def test_sent_when_changed_and_daily(self):
+        state, sent = {}, []
+        with mock.patch.dict(os.environ, {"NTFY_TOPIC": "t"}), \
+             mock.patch.object(train_alerts, "send_ntfy", side_effect=lambda body, *a: sent.append(body)):
+            train_alerts.push_settings(state, False, NOW)
+            train_alerts.push_settings(state, False, NOW + timedelta(hours=1))
+            train_alerts.push_settings(state, False, NOW + timedelta(hours=25))
+        self.assertEqual(len(sent), 2)
+        self.assertTrue(sent[0].startswith("SETTINGS {"))
+        settings = json.loads(sent[0][len("SETTINGS "):])
+        self.assertEqual(settings["keyword"], "textcliff")
+        self.assertIn("{name}", settings["footer"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -11,7 +11,12 @@ on:
           - Weekend preview
           - After Shabbat
           - Board check
+          - Text-back
         default: Current status
+      question:
+        description: "For Text-back: the text someone sends to the phone"
+        type: string
+        default: "Traincliff WCF to STO"
       dry_run:
         description: "Only show the text in the log, don't send it"
         type: boolean
@@ -42,4 +47,5 @@ jobs:
           WEEKLY_PREVIEW: ${{ inputs.message == 'Weekend preview' && '1' || '' }}
           TEST_AFTER_SHABBAT: ${{ inputs.message == 'After Shabbat' && '1' || '' }}
           TEST_BOARDS: ${{ inputs.message == 'Board check' && '1' || '' }}
+          TEST_ASK: ${{ inputs.message == 'Text-back' && inputs.question || '' }}
         run: python train_alerts.py

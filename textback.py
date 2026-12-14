@@ -1,0 +1,234 @@
+"""Answers texts sent to the Tasker phone that start with "Traincliff".
+
+The phone posts "ASK <id> <their text>" to the ntfy topic; the checker answers
+with "REPLY <id> <answer>", and the phone texts the answer to whoever asked.
+Phone numbers stay on the phone: only the id goes through ntfy.
+
+What people can text:
+  Traincliff                      how both lines are running, with the next trains
+  Traincliff status               the same
+  Traincliff WCF to STO           the next 3 journeys, with times and platforms
+  Traincliff STO to WCF 18:30     journeys leaving from 18:30 today
+  Traincliff WCF STO tomorrow 8:15, ... sun 10:00, ... 21/12 07:45
+  Traincliff help                 this list
+"""
+
+import json
+import re
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+UK = ZoneInfo("Europe/London")
+USER_AGENT = "trainupdates/1.0 (+https://github.com/winternitzyy/trainupdates)"
+JOURNEY_URL = "https://api.tfl.gov.uk/Journey/JourneyResults/{frm}/to/{to}"
+MAX_AGE_MINUTES = 10  # older requests (e.g. sent while the checker was restarting) get no reply
+JOURNEYS = 3
+
+# Station code -> (TfL stop id, name used in replies)
+STATIONS = {
+    "WCF": ("910GWCLIFF", "Westcliff"),
+    "BKG": ("910GBARKING", "Barking"),
+    "STO": ("910GSTOTNHM", "South Tottenham"),
+}
+ALIASES = {
+    "wcf": "WCF", "westcliff": "WCF", "westcliff-on-sea": "WCF", "westcliff on sea": "WCF",
+    "bkg": "BKG", "barking": "BKG",
+    "sto": "STO", "south tottenham": "STO", "tottenham": "STO", "s tottenham": "STO",
+}
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+HELP = ("Text Traincliff to get how c2c and the Suffragette line are running. "
+        "For journeys text e.g. Traincliff WCF to STO, or add a time or day: "
+        "Traincliff STO to WCF 18:30, Traincliff WCF to STO tomorrow 8:15, "
+        "Traincliff WCF to STO sun 10:00. Stations: WCF, BKG, STO.")
+
+
+# ---------------------------------------------------------------- reading requests
+
+def parse(text, now):
+    """("status",), ("help",), ("journey", from, to, when) or ("unknown",) for a text."""
+    words = re.sub(r"^\s*traincliff\b[\s:,.-]*", "", text.strip(), flags=re.I).strip().lower()
+    words = re.sub(r"[.!?]+$", "", words).strip()
+    if words in ("", "status", "update", "now", "live", "trains"):
+        return ("status",)
+    if words in ("help", "?", "info", "commands"):
+        return ("help",)
+    found = []  # (position, code)
+    for alias in sorted(ALIASES, key=len, reverse=True):
+        for m in re.finditer(rf"(?<![a-z]){re.escape(alias)}(?![a-z])", words):
+            if not any(s <= m.start() < e for s, e, _ in found):
+                found.append((m.start(), m.end(), ALIASES[alias]))
+    found.sort()
+    if len(found) < 2 or found[0][2] == found[1][2]:
+        return ("unknown",)
+    rest = words[found[1][1]:]
+    when = parse_when(rest, now)
+    if when is None:
+        return ("unknown",)
+    return ("journey", found[0][2], found[1][2], when)
+
+
+def parse_when(text, now):
+    """The time asked for in `text` ("", "18:30", "tomorrow 8:15", "sun 10:00", "21/12 07:45"),
+    or None if it can't be read. No time means now; a day with no time means 06:00."""
+    text = text.strip()
+    day = now.date()
+    m = re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b", text)
+    if m:
+        year = int(m.group(3)) if m.group(3) else now.year
+        year += 2000 if year < 100 else 0
+        try:
+            day = datetime(year, int(m.group(2)), int(m.group(1))).date()
+        except ValueError:
+            return None
+        if not m.group(3) and day < now.date():
+            day = day.replace(year=day.year + 1)
+        text = text[:m.start()] + text[m.end():]
+    elif re.search(r"\btomorrow\b", text):
+        day = now.date() + timedelta(days=1)
+        text = re.sub(r"\btomorrow\b", "", text)
+    else:
+        m = re.search(r"\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b", text)
+        if m:
+            ahead = (DAYS.index(m.group(1)) - now.weekday()) % 7
+            day = now.date() + timedelta(days=ahead)
+            text = text[:m.start()] + text[m.end():]
+    text = re.sub(r"\b(at|from|on|leaving|today)\b", "", text).strip()
+    if not text:
+        if day == now.date():
+            return now
+        return datetime.combine(day, datetime.min.time(), UK).replace(hour=6)
+    m = re.fullmatch(r"(\d{1,2})(?:[:.]?(\d{2}))?\s*(am|pm)?", text)
+    if not m:
+        return None
+    hour, minute = int(m.group(1)), int(m.group(2) or 0)
+    if m.group(3) == "pm" and hour < 12:
+        hour += 12
+    if m.group(3) == "am" and hour == 12:
+        hour = 0
+    if hour > 23 or minute > 59:
+        return None
+    return datetime.combine(day, datetime.min.time(), UK).replace(hour=hour, minute=minute)
+
+
+# ---------------------------------------------------------------- journeys
+
+def fetch_journeys(frm, to, when, app_key=None):
+    params = {"date": f"{when:%Y%m%d}", "time": f"{when:%H%M}", "timeIs": "Departing",
+              "mode": "national-rail,overground", "journeyPreference": "LeastTime"}
+    if app_key:
+        params["app_key"] = app_key
+    url = (JOURNEY_URL.format(frm=STATIONS[frm][0], to=STATIONS[to][0]) + "?"
+           + urllib.parse.urlencode(params))
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.load(resp)
+
+
+def _hm(value):
+    try:
+        return datetime.fromisoformat(value).strftime("%H:%M")
+    except (TypeError, ValueError):
+        return "?"
+
+
+def _name(point):
+    return re.sub(r"\s+(Rail|Underground|DLR)?\s*Station$", "", (point or {}).get("commonName") or "?")
+
+
+def _code(point):
+    return next((c for c, (stop, _) in STATIONS.items() if stop == (point or {}).get("naptanId")), None)
+
+
+def train_legs(journey):
+    return [l for l in journey.get("legs") or [] if ((l.get("mode") or {}).get("id") or "") != "walking"]
+
+
+def describe_journey(journey, live=None):
+    """"21:22 to 22:28 (66 min): Westcliff 21:22 platform 2 (on time) to Barking 21:57,
+    change to Barking 22:09 platform 7 to South Tottenham 22:28." `live` maps a leg's
+    (station code, departure "HH:MM") to its platform and how it is running on the boards."""
+    parts = []
+    for leg in train_legs(journey):
+        dep, arr = leg.get("departurePoint"), leg.get("arrivalPoint")
+        when = _hm(leg.get("departureTime"))
+        text = f"{_name(dep)} {when}"
+        info = (live or {}).get((_code(dep), when)) or {}
+        if info.get("platform"):
+            text += f" platform {info['platform']}"
+        if info.get("status"):
+            text += f" ({info['status']})"
+        parts.append(f"{text} to {_name(arr)} {_hm(leg.get('arrivalTime'))}")
+    return (f"{_hm(journey.get('startDateTime'))} to {_hm(journey.get('arrivalDateTime'))} "
+            f"({journey.get('duration', '?')} min): " + ", change to ".join(parts) + ".")
+
+
+def journey_reply(frm, to, when, data, live=None, count=JOURNEYS):
+    journeys = (data or {}).get("journeys") or []
+    head = f"{STATIONS[frm][1]} to {STATIONS[to][1]}, {when:%a %d %b}"
+    if not journeys:
+        return head + ": no journeys found."
+    return head + ". " + " ".join(f"{i}) {describe_journey(j, live)}"
+                                  for i, j in enumerate(journeys[:count], 1))
+
+
+def live_legs(journeys, now, fetch_board, hours=2):
+    """Platform and running of each train leg in the next `hours`, from the National Rail
+    boards: {(station code, "HH:MM"): {"platform": "2", "status": "on time"}}.
+    `fetch_board(from_code, to_code)` returns a staff board; boards that fail are skipped."""
+    import live_trains
+    live, boards = {}, {}
+    for journey in journeys:
+        for leg in train_legs(journey):
+            frm, to = _code(leg.get("departurePoint")), _code(leg.get("arrivalPoint"))
+            try:
+                dep = datetime.fromisoformat(leg.get("departureTime")).replace(tzinfo=UK)
+            except (TypeError, ValueError):
+                continue
+            if not frm or not to or not now - timedelta(minutes=5) <= dep <= now + timedelta(hours=hours):
+                continue
+            if (frm, to) not in boards:
+                try:
+                    boards[(frm, to)] = fetch_board(frm, to)
+                except Exception as e:
+                    print(f"Board {frm} to {to} failed: {e}", flush=True)
+                    boards[(frm, to)] = None
+            for s in (boards[(frm, to)] or {}).get("trainServices") or []:
+                std = live_trains._time(s.get("std"), UK)
+                if std is None or std.strftime("%H:%M") != dep.strftime("%H:%M"):
+                    continue
+                trains = live_trains.next_national_rail_trains({"trainServices": [s]}, now - timedelta(hours=1))
+                status = live_trains.describe_train(*trains[0][:2]).split(" ", 1)[1] if trains else ""
+                live[(frm, dep.strftime("%H:%M"))] = {"platform": s.get("platform") or "", "status": status}
+    return live
+
+
+# ---------------------------------------------------------------- ntfy
+
+def poll(topic, since, server="https://ntfy.sh", token=None):
+    """Messages on the ntfy topic since `since` (a message id or e.g. "10m"), oldest first."""
+    url = f"{server.rstrip('/')}/{urllib.parse.quote(topic)}/json?" + urllib.parse.urlencode(
+        {"poll": "1", "since": since})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        events = [json.loads(line) for line in resp.read().decode("utf-8").splitlines() if line.strip()]
+    return [e for e in events if e.get("event") == "message"]
+
+
+def requests_in(messages, now):
+    """[(request id, text)] for the "ASK <id> <text>" messages, leaving out old ones."""
+    found = []
+    for m in messages:
+        match = re.match(r"ASK (\d+) (.*)", m.get("message") or "", re.S)
+        if not match:
+            continue
+        sent = datetime.fromtimestamp(m.get("time") or 0, UK)
+        if now - sent > timedelta(minutes=MAX_AGE_MINUTES):
+            print(f"Skipping old request {match.group(1)} from {sent:%H:%M}", flush=True)
+            continue
+        found.append((match.group(1), match.group(2).strip()))
+    return found

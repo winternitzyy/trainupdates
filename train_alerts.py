@@ -33,6 +33,7 @@ Environment variables:
   TEST_SMS         If set to "1", only send a test SMS with the current status.
   WEEKLY_PREVIEW   If set to "1", only send the coming weekend's preview now.
   TEST_BOARDS      If set to "1", only send what the board alert would say now.
+  TEST_ASK         Only print the text-back reply to this text, e.g. "Traincliff WCF to STO".
   TEST_AFTER_SHABBAT  If set to "1", only send a test of the after-Shabbat text,
                    using an example disruption if every line is running normally.
   RUN_MINUTES      Keep checking for this many minutes (default 0 = check once).
@@ -62,6 +63,7 @@ from zoneinfo import ZoneInfo
 
 import c2c_status
 import live_trains
+import textback
 import nr_incidents
 import shabbat
 import timing
@@ -661,6 +663,97 @@ def track_sources(episode, current, tfl_c2c_bad, now=None):
         print(f"Source tracking failed: {e}", file=sys.stderr, flush=True)
         return episode
 
+# ---------------------------------------------------------------- the phone: settings and text-back
+
+SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tasker", "settings.json")
+SETTINGS_RESEND_HOURS = 24
+ASK_POLL_SECONDS = 10
+
+
+def push_settings(state, dry_run, now=None):
+    """Send tasker/settings.json to the phone as "SETTINGS {...}" when it has changed, and once a
+    day in case the phone missed it. Tasker keeps the last copy, so Textcliff works offline."""
+    now = now or datetime.now(UK)
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as f:
+            settings = json.dumps(json.load(f), ensure_ascii=False, separators=(",", ":"))
+    except (OSError, ValueError) as e:
+        print(f"Tasker settings not sent: {e}", file=sys.stderr, flush=True)
+        return
+    last = state.get("_settings") or {}
+    sent_at = last.get("at")
+    if last.get("text") == settings and sent_at and \
+            now - datetime.fromisoformat(sent_at) < timedelta(hours=SETTINGS_RESEND_HOURS):
+        return
+    send_phone("SETTINGS " + settings, dry_run)
+    state["_settings"] = {"text": settings, "at": now.isoformat()}
+
+
+def send_phone(body, dry_run):
+    """A message for Tasker itself (settings or a text-back reply), not a Traincliff alert."""
+    topic = os.environ.get("NTFY_TOPIC")
+    if dry_run or not topic:
+        print(f"[{'DRY RUN' if dry_run else 'NO NTFY TOPIC'}] to the phone: {body}", flush=True)
+        return
+    send_ntfy(body, topic, os.environ.get("NTFY_SERVER"), os.environ.get("NTFY_TOKEN"))
+    print(f"Sent to the phone: {body[:60]}", flush=True)
+
+
+def status_reply(lines):
+    current = add_live_trains(add_nr_explanations(
+        apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {})), every_line=True)
+    return " ".join(format_problem(v, limit=300) for v in current.values())
+
+
+def reply_to(text, lines, now=None):
+    """The answer to a text that started with "Traincliff"."""
+    now = now or datetime.now(UK)
+    request = textback.parse(text, now)
+    if request[0] == "status":
+        return status_reply(lines)
+    if request[0] == "journey":
+        _, frm, to, when = request
+        data = textback.fetch_journeys(frm, to, when, os.environ.get("TFL_APP_KEY"))
+        live = {}
+        if os.environ.get("NR_LDB_KEY"):
+            live = textback.live_legs((data or {}).get("journeys") or [], now,
+                                      lambda a, b: live_trains.fetch_national_rail(a, b, now))
+        return textback.journey_reply(frm, to, when, data, live)
+    if request[0] == "help":
+        return textback.HELP
+    return "Sorry, I didn't understand that. " + textback.HELP
+
+
+def answer_requests(state, lines, dry_run, now=None, answer=True):
+    """Reply to the "ASK" messages the phone has posted since the last look. With answer=False
+    (e.g. over Shabbat) they are only marked as seen. Never raises."""
+    topic = os.environ.get("NTFY_TOPIC")
+    if not topic:
+        return
+    now = now or datetime.now(UK)
+    try:
+        messages = textback.poll(topic, state.get("_ask_since") or "10m",
+                                 os.environ.get("NTFY_SERVER") or NTFY_SERVER, os.environ.get("NTFY_TOKEN"))
+    except Exception as e:
+        print(f"Couldn't read requests from ntfy: {e}", file=sys.stderr, flush=True)
+        return
+    if messages:
+        state["_ask_since"] = messages[-1]["id"]
+    for request_id, text in textback.requests_in(messages, now):
+        if not answer:
+            print(f"Request {request_id} not answered (Shabbat).", flush=True)
+            continue
+        try:
+            reply = reply_to(text, lines, now)
+        except Exception as e:
+            print(f"Request {request_id} failed: {e}", file=sys.stderr, flush=True)
+            reply = "Sorry, the train information couldn't be read just now. Please try again in a few minutes."
+        try:
+            send_phone(f"REPLY {request_id} " + plain_text("Traincliff: " + reply), dry_run)
+        except (urllib.error.URLError, OSError) as e:
+            print(f"Reply {request_id} not sent: {e}", file=sys.stderr, flush=True)
+
+
 
 def main():
     lines = [l.strip() for l in os.environ.get("TRAIN_LINES", "c2c,suffragette").split(",") if l.strip()]
@@ -700,6 +793,11 @@ def main():
         send_all(["TEST. " + " ".join(problems)], dry_run)
         return 0
 
+    if os.environ.get("TEST_ASK"):
+        # What the phone would text back to someone who sent this.
+        print("Text-back reply: " + plain_text("Traincliff: " + reply_to(os.environ["TEST_ASK"], lines)), flush=True)
+        return 0
+
     if os.environ.get("TEST_SMS") == "1":
         current = add_live_trains(add_nr_explanations(
             apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {})), every_line=True)
@@ -717,6 +815,11 @@ def main():
     while True:
         now = datetime.now(UK)
         rest = shabbat_on and shabbat.in_rest_period(now, candle_minutes, end_minutes, margin)
+        if not rest:
+            try:
+                push_settings(state, dry_run, now)
+            except (urllib.error.URLError, OSError) as e:
+                print(f"Tasker settings not sent, will retry: {e}", file=sys.stderr, flush=True)
         if rest:
             print(f"{rest}, not checking.", flush=True)
             if state.get("_after_shabbat") != rest:
@@ -749,7 +852,12 @@ def main():
                 print(f"Check failed, will retry: {e}", file=sys.stderr, flush=True)
         if time.monotonic() + interval >= deadline:
             break
-        time.sleep(interval)
+        # Between checks, answer texts sent to the phone within a few seconds.
+        wake = time.monotonic() + interval
+        while time.monotonic() < wake:
+            answer_requests(state, lines, dry_run, answer=not rest)
+            save_state(state_file, state)
+            time.sleep(max(0.0, min(ASK_POLL_SECONDS, wake - time.monotonic())))
     return 0
 
 
