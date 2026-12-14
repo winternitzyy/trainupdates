@@ -49,6 +49,8 @@ When a line is reported disrupted, updated, or back to Good Service, the text al
 
 Each train is written as cancelled, *N* minutes delayed, or on time (c2c trains taking the longer route are marked "(via Rainham)" or "(via Ockendon)"), e.g. `STO to BKG: 14:05 cancelled, 14:20 3 minutes delayed, 14:35 on time.` While the line is disrupted, the times start with "This is currently displayed on the departure boards:".
 
+c2c problems that only affect the long routes are not texted either: when c2c's website names only the Rainham or Ockendon routes, or the announcement only names places on them (Rainham, Purfleet, Grays, Tilbury, Ockendon, Chafford Hundred, Stanford-le-Hope, Dagenham Dock) and none on our way or the whole network, c2c is treated as Good Service.
+
 c2c trains are shown only if they run via Basildon, our usual route, and board alerts only count those. The long trains via Rainham or Ockendon are left out. If the board shows no trains via Basildon at all, for example during engineering works, the long trains are shown and alerted on instead, because they are the only option.
 
 ## Problems on the departure boards that nobody has announced
@@ -94,7 +96,7 @@ Optional pause by text: add profiles **Event → Phone → Received Text** (Send
 Anyone in the phone's **Traincliff** contact label can text the phone and get an answer within about 20 seconds:
 
 - `Traincliff` or `Traincliff status` – the status of c2c and the Suffragette line, with the next trains on all 4 legs.
-- `Traincliff WCF to STO` – the next 3 full journeys on the Basildon line, with the change at Barking (any change of 1 minute or more, which TfL's own planner won't give; under 4 minutes is marked "quick change"), platforms and live delays (from the departure boards, for trains in the next 2 hours). Journeys on the long trains via Rainham or Ockendon are only given when nothing goes via Basildon, e.g. during works, and are marked "(via Ockendon)".
+- `Traincliff WCF to STO` – the next 3 full journeys on the Basildon line, with the change at Barking (any change of 1 minute or more, which TfL's own planner won't give; under 4 minutes is marked "quick change"), platforms and platforms for trains up to about a day ahead and live delays for trains in the next 2 hours (from the departure boards). Journeys on the long trains via Rainham or Ockendon are only given when nothing goes via Basildon, e.g. during works, and are marked "(via Ockendon)".
 - `Traincliff STO to WCF 18:30`, `... tomorrow 8am`, `... friday`, `... 24/12` – journeys for a later time or day (a day with no time means 06:00).
 - `Traincliff help` – the list of commands.
 

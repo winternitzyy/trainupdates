@@ -145,7 +145,7 @@ class JourneyTests(unittest.TestCase):
             {"std": "2026-12-14T22:09:00", "etd": "2026-12-14T22:09:00", "platform": "7"},
             {"std": "2026-12-14T22:29:00", "isCancelled": True, "platform": "7"},
         ]}
-        live = textback.live_legs(JOURNEYS["journeys"], NOW, lambda frm, to: board)
+        live = textback.live_legs(JOURNEYS["journeys"], NOW, lambda frm, to, when: board)
         self.assertEqual(textback.journey_reply("WCF", "STO", NOW, JOURNEYS, live),
                          "Westcliff to South Tottenham, Mon 14 Dec. "
                          "1) 21:22 to 22:28 (66 min): Westcliff 21:22 platform 2 (3 minutes delayed) to "
@@ -154,7 +154,7 @@ class JourneyTests(unittest.TestCase):
                          "change to Barking 22:29 platform 7 (cancelled) to South Tottenham 22:48.")
 
     def test_reply_without_boards(self):
-        def broken(frm, to):
+        def broken(frm, to, when):
             raise OSError("down")
         live = textback.live_legs(JOURNEYS["journeys"], NOW, broken)
         self.assertEqual(live, {})
@@ -162,9 +162,17 @@ class JourneyTests(unittest.TestCase):
             "Westcliff to South Tottenham, Mon 14 Dec. 1) 21:22 to 22:28 (66 min): Westcliff 21:22 to Barking 21:57, "
             "change to Barking 22:09 to South Tottenham 22:28."))
 
-    def test_trains_more_than_2_hours_away_are_not_looked_up(self):
+    def test_tomorrow_gets_platform_but_no_running(self):
+        board = {"trainServices": [{"std": "2026-12-14T21:22:00", "etd": "2026-12-14T21:30:00", "platform": "2"}]}
+        asked = []
+        live = textback.live_legs(JOURNEYS["journeys"][:1], NOW - timedelta(hours=10),
+                                  lambda f, t, when: asked.append(when) or board)
+        self.assertEqual(live[("WCF", "21:22")], {"platform": "2", "status": ""})
+        self.assertEqual(asked[0], datetime(2026, 12, 14, 21, 17, tzinfo=UK))
+
+    def test_trains_more_than_a_day_away_are_not_looked_up(self):
         calls = []
-        textback.live_legs(JOURNEYS["journeys"], NOW - timedelta(hours=3), lambda f, t: calls.append(f))
+        textback.live_legs(JOURNEYS["journeys"], NOW - timedelta(hours=31), lambda f, t, w: calls.append(f))
         self.assertEqual(calls, [])
 
     def test_no_journeys(self):

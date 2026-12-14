@@ -274,33 +274,38 @@ def journey_reply(frm, to, when, data, live=None, count=JOURNEYS):
                                   for i, j in enumerate(journeys[:count], 1))
 
 
-def live_legs(journeys, now, fetch_board, hours=2):
-    """Platform and running of each train leg in the next `hours`, from the National Rail
-    boards: {(station code, "HH:MM"): {"platform": "2", "status": "on time"}}.
-    `fetch_board(from_code, to_code)` returns a staff board; boards that fail are skipped."""
+def live_legs(journeys, now, fetch_board, hours=30, status_hours=2):
+    """Platform and running of each train leg, from the National Rail boards, which know
+    platforms about a day ahead: {(station code, "HH:MM"): {"platform": "2", "status": "on time"}}.
+    How a train is running is only given for trains in the next `status_hours`.
+    `fetch_board(from_code, to_code, when)` returns a staff board from `when`; boards that
+    fail are skipped."""
     import live_trains
     live, boards = {}, {}
     for journey in journeys:
         for leg in train_legs(journey):
             frm, to = _code(leg.get("departurePoint")), _code(leg.get("arrivalPoint"))
-            try:
-                dep = datetime.fromisoformat(leg.get("departureTime")).replace(tzinfo=UK)
-            except (TypeError, ValueError):
+            dep = _dt(leg.get("departureTime"))
+            if dep is None or not frm or not to or not now - timedelta(minutes=5) <= dep <= now + timedelta(hours=hours):
                 continue
-            if not frm or not to or not now - timedelta(minutes=5) <= dep <= now + timedelta(hours=hours):
-                continue
-            if (frm, to) not in boards:
+            # A board covers 2 hours from its start time: reuse one that covers this train.
+            start = next((t for (f, d, t) in boards if (f, d) == (frm, to) and t <= dep <= t + timedelta(minutes=100)),
+                         None)
+            if start is None:
+                start = max(now, dep - timedelta(minutes=5))
                 try:
-                    boards[(frm, to)] = fetch_board(frm, to)
+                    boards[(frm, to, start)] = fetch_board(frm, to, start)
                 except Exception as e:
                     print(f"Board {frm} to {to} failed: {e}", flush=True)
-                    boards[(frm, to)] = None
-            for s in (boards[(frm, to)] or {}).get("trainServices") or []:
+                    boards[(frm, to, start)] = None
+            for s in (boards[(frm, to, start)] or {}).get("trainServices") or []:
                 std = live_trains._time(s.get("std"), UK)
-                if std is None or std.strftime("%H:%M") != dep.strftime("%H:%M"):
+                if std is None or std.strftime("%Y-%m-%d %H:%M") != dep.strftime("%Y-%m-%d %H:%M"):
                     continue
-                trains = live_trains.next_national_rail_trains({"trainServices": [s]}, now - timedelta(hours=1))
-                status = live_trains.describe_train(*trains[0][:2]).split(" ", 1)[1] if trains else ""
+                status = ""
+                if dep <= now + timedelta(hours=status_hours):
+                    trains = live_trains.next_national_rail_trains({"trainServices": [s]}, now - timedelta(hours=1))
+                    status = live_trains.describe_train(*trains[0][:2]).split(" ", 1)[1] if trains else ""
                 live[(frm, dep.strftime("%H:%M"))] = {"platform": s.get("platform") or "", "status": status}
     return live
 

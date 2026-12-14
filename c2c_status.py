@@ -64,4 +64,4 @@ def to_status(data):
     if hit and len(hit) < len(ROUTES):
         reasons.append("Affected: " + ", ".join(f"via {r.capitalize()}" for r in hit) + ".")
     return {"name": "c2c", "ok": False, "summary": "Severe disruption" if severe else "Minor disruption",
-            "reasons": reasons, "since": None, "source": "c2c"}
+            "reasons": reasons, "since": None, "source": "c2c", "routes": hit}

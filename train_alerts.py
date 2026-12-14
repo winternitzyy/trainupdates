@@ -483,6 +483,39 @@ def add_nr_explanations(current, now=None):
     return current
 
 
+# c2c problems that only touch the long routes (via Rainham, or via Ockendon/Tilbury) don't
+# affect our Basildon-line trains, so they aren't texted. Places only on those routes:
+OFF_ROUTE = ["Rainham", "Purfleet", "Grays", "Tilbury", "Ockendon", "Chafford Hundred",
+             "Stanford-le-Hope", "Stanford le Hope", "Dagenham Dock"]
+# Places on our trains' way (or the whole network): a problem naming any of them is texted.
+ON_ROUTE = ["Westcliff", "Southend", "Leigh", "Chalkwell", "Benfleet", "Basildon", "Laindon",
+            "West Horndon", "Shoeburyness", "Thorpe Bay", "Fenchurch", "Limehouse", "West Ham",
+            "all routes", "all lines", "all services", "whole", "entire", "network", "Basildon line"]
+
+
+def off_route(status):
+    """True if a c2c problem only affects the long routes, not the Basildon line."""
+    if status.get("ok", True):
+        return False
+    routes = status.get("routes")
+    if routes:  # c2c's website says which routes are affected
+        return "basildon" not in routes
+    text = " ".join([status.get("summary") or ""] + all_reasons(status))
+    named = lambda places: any(re.search(r"\b" + re.escape(p) + r"\b", text, re.I) for p in places)
+    return named(OFF_ROUTE) and not named(ON_ROUTE)
+
+
+def basildon_line_only(current):
+    """Treat a c2c problem that only affects the long routes as Good Service."""
+    status = current.get("c2c")
+    if status and off_route(status):
+        print(f"c2c: not on the Basildon line, not texted: {' '.join(all_reasons(status))[:200]}", flush=True)
+        current["c2c"] = {"name": status.get("name", "c2c"), "ok": True, "summary": "Good Service",
+                          "reasons": [], "since": None, "source": status.get("source"),
+                          "fetched": status.get("fetched")}
+    return current
+
+
 def send_ntfy(body, topic, server=None, token=None):
     url = f"{(server or NTFY_SERVER).rstrip('/')}/{urllib.parse.quote(topic)}"
     req = urllib.request.Request(url, data=body.encode("utf-8"), method="POST")
@@ -537,7 +570,7 @@ def send_all(messages, dry_run):
 
 def after_shabbat(lines, label, dry_run):
     """First check after Shabbat or Yom Tov: one text listing any lines still disrupted."""
-    current = add_nr_explanations(apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {}))
+    current = basildon_line_only(add_nr_explanations(apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {})))
     add_live_trains(current)
     problems = [format_still_disrupted(s) for s in current.values() if not s["ok"]]
     print(f"After {label}: " + ("; ".join(problems) or "all lines Good Service"), flush=True)
@@ -569,7 +602,7 @@ def check_once(lines, previous, dry_run):
     """Check the lines, text any changes, and return the state to keep."""
     tfl = fetch_statuses(lines, os.environ.get("TFL_APP_KEY"))
     tfl_c2c_bad = "c2c" in tfl and not tfl["c2c"]["ok"]
-    current = hold_recoveries(previous, add_nr_explanations(apply_c2c_website(tfl, previous)))
+    current = hold_recoveries(previous, basildon_line_only(add_nr_explanations(apply_c2c_website(tfl, previous))))
     messages = build_messages(previous, current)
     if messages:
         # Only look at the live boards when we are about to send a text.
@@ -700,8 +733,8 @@ def send_phone(body, dry_run):
 
 
 def status_reply(lines):
-    current = add_live_trains(add_nr_explanations(
-        apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {})), every_line=True)
+    current = add_live_trains(basildon_line_only(add_nr_explanations(
+        apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {}))), every_line=True)
     return " ".join(format_problem(v, limit=300) for v in current.values())
 
 
@@ -719,7 +752,7 @@ def reply_to(text, lines, now=None):
         live = {}
         if os.environ.get("NR_LDB_KEY"):
             live = textback.live_legs((data or {}).get("journeys") or [], now,
-                                      lambda a, b: live_trains.fetch_national_rail(a, b, now))
+                                      lambda a, b, w: live_trains.fetch_national_rail(a, b, w))
         return textback.journey_reply(frm, to, when, data, live)
     if request[0] == "help":
         return textback.HELP
@@ -786,8 +819,8 @@ def main():
         return 0
 
     if os.environ.get("TEST_AFTER_SHABBAT") == "1":
-        current = add_live_trains(add_nr_explanations(
-            apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {})))
+        current = add_live_trains(basildon_line_only(add_nr_explanations(
+            apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {}))))
         problems = [format_still_disrupted(s) for s in current.values() if not s["ok"]]
         if not problems:
             problems = ["c2c: Severe Delays since Sat 14:32. Signal failure at Upminster. "
@@ -801,8 +834,8 @@ def main():
         return 0
 
     if os.environ.get("TEST_SMS") == "1":
-        current = add_live_trains(add_nr_explanations(
-            apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {})), every_line=True)
+        current = add_live_trains(basildon_line_only(add_nr_explanations(
+            apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {}))), every_line=True)
         status = " ".join(format_problem(v) for v in current.values())
         send_all([f"Test message. {status}"], dry_run)
         return 0

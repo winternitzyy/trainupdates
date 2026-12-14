@@ -49,6 +49,27 @@ class C2cStatusTests(unittest.TestCase):
         self.assertEqual(c2c_status.to_status(data)["reasons"][-1], "Affected: via Rainham.")
 
 
+class BasildonLineOnlyTests(unittest.TestCase):
+    def bad(self, reasons, routes=None):
+        status = {"name": "c2c", "ok": False, "summary": "Minor disruption", "reasons": reasons}
+        if routes is not None:
+            status["routes"] = routes
+        return train_alerts.basildon_line_only({"c2c": status})["c2c"]["ok"]
+
+    def test_routes_from_c2c_website(self):
+        self.assertTrue(self.bad(["Problem"], ["rainham"]))
+        self.assertTrue(self.bad(["Problem"], ["rainham", "ockendon"]))
+        self.assertFalse(self.bad(["Problem"], ["basildon", "rainham"]))
+
+    def test_place_names(self):
+        self.assertTrue(self.bad(["Disruption between Barking and Grays via Rainham (Essex)"]))
+        self.assertTrue(self.bad(["Lines blocked between Upminster and Ockendon"]))
+        self.assertFalse(self.bad(["Disruption between Barking and Grays and Basildon"]))
+        self.assertFalse(self.bad(["Alterations to services on all routes"]))
+        self.assertFalse(self.bad(["A broken down train at Benfleet"]))
+        self.assertFalse(self.bad(["Signalling problem"]))
+
+
 class ApplyTests(unittest.TestCase):
     now = datetime(2026, 10, 16, 13, 55, tzinfo=UK)
 
