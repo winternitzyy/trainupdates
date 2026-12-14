@@ -94,6 +94,7 @@ class PlanTests(unittest.TestCase):
         # The 21:38 also makes the 22:29 but leaves earlier, so it's left out.
         self.assertIn("quick change (2 min) to Barking 22:29", textback.describe_journey(plans[1]))
         self.assertEqual(plans[0]["duration"], 55)
+        self.assertIn("(55 min)", textback.describe_journey(plans[0]))
 
     def test_same_connection_keeps_the_later_train(self):
         # Only one Suffragette after 22:00: both c2c trains make it, keep the later one.
@@ -175,9 +176,9 @@ class JourneyTests(unittest.TestCase):
         live = textback.live_legs(JOURNEYS["journeys"], NOW, lambda frm, to, when: board)
         self.assertEqual(textback.journey_reply("WCF", "STO", NOW, JOURNEYS, live),
                          "Westcliff to South Tottenham, Mon 14 Dec. "
-                         "1) 21:22 to 22:28 (66 min): Westcliff 21:22 platform 2 (3 minutes delayed) to "
+                         "1) 21:22 to 22:28 (1h 06m): Westcliff 21:22 platform 2 (3 minutes delayed) to "
                          "Barking 21:57, change to Barking 22:09 platform 7 (on time) to South Tottenham 22:28. "
-                         "2) 21:38 to 22:48 (70 min): Westcliff 21:38 platform 1 (on time) to Barking 22:16, "
+                         "2) 21:38 to 22:48 (1h 10m): Westcliff 21:38 platform 1 (on time) to Barking 22:16, "
                          "change to Barking 22:29 platform 7 (cancelled) to South Tottenham 22:48.")
 
     def test_reply_without_boards(self):
@@ -186,7 +187,7 @@ class JourneyTests(unittest.TestCase):
         live = textback.live_legs(JOURNEYS["journeys"], NOW, broken)
         self.assertEqual(live, {})
         self.assertTrue(textback.journey_reply("WCF", "STO", NOW, JOURNEYS, live).startswith(
-            "Westcliff to South Tottenham, Mon 14 Dec. 1) 21:22 to 22:28 (66 min): Westcliff 21:22 to Barking 21:57, "
+            "Westcliff to South Tottenham, Mon 14 Dec. 1) 21:22 to 22:28 (1h 06m): Westcliff 21:22 to Barking 21:57, "
             "change to Barking 22:09 to South Tottenham 22:28."))
 
     def test_tomorrow_gets_platform_but_no_running(self):

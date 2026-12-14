@@ -317,8 +317,15 @@ def plan_journeys(frm, to, when, fetch, count=JOURNEYS):
     return sorted(plans.values(), key=lambda j: j["startDateTime"])[:count]
 
 
+def _duration(minutes):
+    """"45 min", or "1h 06m" from an hour."""
+    if not isinstance(minutes, int):
+        return "? min"
+    return f"{minutes} min" if minutes < 60 else f"{minutes // 60}h {minutes % 60:02d}m"
+
+
 def describe_journey(journey, live=None):
-    """"21:22 to 22:28 (66 min): Westcliff 21:22 platform 2 (on time) to Barking 21:57,
+    """"21:22 to 22:28 (1h 06m): Westcliff 21:22 platform 2 (on time) to Barking 21:57,
     change to Barking 22:09 platform 7 to South Tottenham 22:28." `live` maps a leg's
     (station code, departure "HH:MM") to its platform and how it is running on the boards."""
     parts = []
@@ -338,7 +345,7 @@ def describe_journey(journey, live=None):
     joint = (f", quick change ({change} min) to " if change is not None and change < QUICK_CHANGE
              else ", change to ")
     return (f"{_hm(journey.get('startDateTime'))} to {_hm(journey.get('arrivalDateTime'))} "
-            f"({journey.get('duration', '?')} min): " + joint.join(parts) + ".")
+            f"({_duration(journey.get('duration'))}): " + joint.join(parts) + ".")
 
 
 def journey_reply(frm, to, when, data, live=None, count=JOURNEYS):
