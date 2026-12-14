@@ -49,6 +49,8 @@ When a line is reported disrupted, updated, or back to Good Service, the text al
 
 Each train is written as cancelled, *N* minutes delayed, or on time (c2c trains taking the longer route are marked "(via Rainham)" or "(via Ockendon)"), e.g. `STO to BKG: 14:05 cancelled, 14:20 3 minutes delayed, 14:35 on time.` While the line is disrupted, the times start with "This is currently displayed on the departure boards:".
 
+c2c trains are shown only if they run via Basildon, our usual route, and board alerts only count those. The long trains via Rainham or Ockendon are left out. If the board shows no trains via Basildon at all, for example during engineering works, the long trains are shown and alerted on instead, because they are the only option.
+
 ## Problems on the departure boards that nobody has announced
 
 c2c, TfL and National Rail don't always announce a disruption: a few cancelled or late trains can show on the departure boards while the official status stays at Good Service. So every minute the checker also reads the boards for the journey (the same boards as above) and texts when, among trains due in the next hour, **2 or more trains are cancelled or at least 5 minutes late** (2 cancelled, 2 late, or 1 of each), as long as the line isn't already officially disrupted:

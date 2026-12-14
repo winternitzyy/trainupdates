@@ -39,8 +39,8 @@ BOARDS = {
         {"from": "BKG", "to": "STO", "national_rail": True, "tfl_stop": "910GBARKING", "toward": "Gospel Oak"},
     ],
     "c2c": [
-        {"from": "WCF", "to": "BKG", "national_rail": True},
-        {"from": "BKG", "to": "WCF", "national_rail": True},
+        {"from": "WCF", "to": "BKG", "national_rail": True, "basildon_only": True},
+        {"from": "BKG", "to": "WCF", "national_rail": True, "basildon_only": True},
     ],
 }
 
@@ -98,6 +98,14 @@ def next_national_rail_trains(board, now, count=TRAINS):
 # c2c trains between Westcliff and Barking normally run via Basildon; these
 # calling points mean a train takes one of the longer routes instead.
 ROUTE_STOPS = {"RNM": "via Rainham", "OCK": "via Ockendon"}
+
+
+def basildon_trains(trains):
+    """Only the trains via Basildon (the usual route). If none are shown, e.g. during
+    engineering works, the long trains via Rainham / Ockendon are the only option, so
+    those are kept instead."""
+    main = [t for t in trains if t[2] is None]
+    return main or trains
 
 
 def route(service):
@@ -159,7 +167,10 @@ def read_boards(line, now, app_key=None, count=TRAINS):
         trains = None
         if b.get("national_rail") and os.environ.get("NR_LDB_KEY"):
             try:
-                trains = next_national_rail_trains(fetch_national_rail(b["from"], b["to"], now), now, count)
+                trains = next_national_rail_trains(fetch_national_rail(b["from"], b["to"], now), now, None)
+                if b.get("basildon_only"):
+                    trains = basildon_trains(trains)
+                trains = trains[:count] if count else trains
             except Exception as e:
                 print(f"National Rail board {b['from']} failed: {e}", flush=True)
         if trains is None and b.get("tfl_stop"):

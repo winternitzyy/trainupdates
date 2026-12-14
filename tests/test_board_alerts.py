@@ -22,6 +22,33 @@ def good(name="c2c"):
     return {"name": name, "ok": True, "summary": "Good Service", "reasons": []}
 
 
+def service(minutes, calls=(), cancelled=False):
+    t = (NOW + timedelta(minutes=minutes)).astimezone(live_trains.UK).strftime("%Y-%m-%dT%H:%M:%S")
+    return {"std": t, "etd": t, "isCancelled": cancelled,
+            "subsequentLocations": [{"crs": c} for c in calls]}
+
+
+class BasildonOnlyTests(unittest.TestCase):
+    def boards(self, services):
+        with mock.patch.dict(os.environ, {"NR_LDB_KEY": "x"}), \
+             mock.patch.object(live_trains, "fetch_national_rail", return_value={"trainServices": services}):
+            return live_trains.read_boards("c2c", NOW)
+
+    def test_long_trains_left_out(self):
+        trains = self.boards([service(5, ["RNM"]), service(10, ["BSO"]), service(20, ["OCK"]),
+                              service(25, ["BSO"]), service(40, ["BSO"]), service(55, ["BSO"])])[0][1]
+        self.assertEqual([t[0] for t in trains], [NOW + timedelta(minutes=m) for m in (10, 25, 40)])
+        self.assertTrue(all(t[2] is None for t in trains))
+
+    def test_long_trains_kept_when_nothing_runs_via_basildon(self):
+        trains = self.boards([service(5, ["RNM"]), service(35, ["OCK"])])[0][1]
+        self.assertEqual([t[2] for t in trains], ["via Rainham", "via Ockendon"])
+
+    def test_cancelled_long_train_does_not_alert(self):
+        boards = self.boards([service(5, ["RNM"], True), service(10, ["OCK"], True), service(15)])
+        self.assertFalse(live_trains.find_problems(boards, NOW)["alert"])
+
+
 class FindProblemsTests(unittest.TestCase):
     def test_one_cancellation_is_not_enough(self):
         found = live_trains.find_problems([(WCF, [at(5, 0), at(20, None)]), (BKG, [at(10, 0)])], NOW)
