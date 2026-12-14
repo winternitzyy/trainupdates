@@ -32,6 +32,33 @@ JOURNEYS = {"journeys": [
 ]}
 
 
+def journey(start, stops):
+    c2c = leg("WCF", "BKG", start, "23:00")
+    c2c["path"] = {"stopPoints": [{"name": f"{s} Rail Station"} for s in stops]}
+    return {"startDateTime": f"2026-12-14T{start}:00", "arrivalDateTime": f"2026-12-14T{start}:59:00"[:19],
+            "duration": 70, "legs": [c2c]}
+
+
+BASILDON = ["Pitsea", "Basildon", "Upminster", "Barking"]
+OCKENDON = ["Pitsea", "Grays", "Ockendon", "Upminster", "Barking"]
+
+
+class BasildonFirstTests(unittest.TestCase):
+    def test_long_trains_left_out_and_next_page_fetched(self):
+        pages = [{"journeys": [journey("21:00", BASILDON), journey("21:10", OCKENDON)]},
+                 {"journeys": [journey("21:30", BASILDON), journey("21:40", BASILDON)]}]
+        asked = []
+        found = textback.find_journeys("WCF", "STO", NOW, lambda f, t, w: asked.append(w) or pages[len(asked) - 1])
+        self.assertEqual([j["startDateTime"][11:16] for j in found], ["21:00", "21:30", "21:40"])
+        self.assertEqual(asked[1], datetime(2026, 12, 14, 21, 11, tzinfo=textback.UK))
+
+    def test_long_trains_when_nothing_goes_via_basildon(self):
+        data = {"journeys": [journey("21:10", OCKENDON)]}
+        found = textback.find_journeys("WCF", "STO", NOW, lambda f, t, w: data)
+        self.assertEqual(len(found), 1)
+        self.assertIn("Westcliff 21:10 (via Ockendon)", textback.describe_journey(found[0]))
+
+
 class ParseTests(unittest.TestCase):
     def test_status(self):
         for text in ("Traincliff", "traincliff status", "TRAINCLIFF Status.", " Traincliff: now"):

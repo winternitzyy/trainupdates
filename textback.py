@@ -146,6 +146,44 @@ def train_legs(journey):
     return [l for l in journey.get("legs") or [] if ((l.get("mode") or {}).get("id") or "") != "walking"]
 
 
+def leg_via(leg):
+    """"via Ockendon" / "via Rainham" for a c2c train that doesn't go via Basildon, else None."""
+    stops = " ".join(p.get("name") or "" for p in (leg.get("path") or {}).get("stopPoints") or [])
+    if "Basildon" in stops:
+        return None
+    for place in ("Ockendon", "Rainham"):
+        if place in stops:
+            return "via " + place
+    return None
+
+
+def journey_via(journey):
+    return next((v for v in map(leg_via, train_legs(journey)) if v), None)
+
+
+def find_journeys(frm, to, when, fetch, count=JOURNEYS, pages=3):
+    """The next `count` journeys using the Basildon line. The long trains via Rainham or
+    Ockendon are only given when no journey goes via Basildon, e.g. during works.
+    `fetch(frm, to, when)` is fetch_journeys; it is asked again from after the last
+    journey when long trains crowd out the Basildon ones."""
+    main, long, seen = [], [], set()
+    for _ in range(pages):
+        journeys = (fetch(frm, to, when) or {}).get("journeys") or []
+        new = [j for j in journeys if (j.get("startDateTime"), j.get("arrivalDateTime")) not in seen]
+        if not new:
+            break
+        for j in new:
+            seen.add((j.get("startDateTime"), j.get("arrivalDateTime")))
+            (long if journey_via(j) else main).append(j)
+        if len(main) >= count:
+            break
+        try:
+            when = datetime.fromisoformat(new[-1]["startDateTime"]).replace(tzinfo=UK) + timedelta(minutes=1)
+        except (KeyError, TypeError, ValueError):
+            break
+    return (main or long)[:count]
+
+
 def describe_journey(journey, live=None):
     """"21:22 to 22:28 (66 min): Westcliff 21:22 platform 2 (on time) to Barking 21:57,
     change to Barking 22:09 platform 7 to South Tottenham 22:28." `live` maps a leg's
@@ -155,6 +193,8 @@ def describe_journey(journey, live=None):
         dep, arr = leg.get("departurePoint"), leg.get("arrivalPoint")
         when = _hm(leg.get("departureTime"))
         text = f"{_name(dep)} {when}"
+        if leg_via(leg):
+            text += f" ({leg_via(leg)})"
         info = (live or {}).get((_code(dep), when)) or {}
         if info.get("platform"):
             text += f" platform {info['platform']}"

@@ -94,7 +94,7 @@ Optional pause by text: add profiles **Event → Phone → Received Text** (Send
 Anyone in the phone's **Traincliff** contact label can text the phone and get an answer within about 20 seconds:
 
 - `Traincliff` or `Traincliff status` – the status of c2c and the Suffragette line, with the next trains on all 4 legs.
-- `Traincliff WCF to STO` – the next 3 full journeys, with the change at Barking, platforms and live delays (from the departure boards, for trains in the next 2 hours).
+- `Traincliff WCF to STO` – the next 3 full journeys on the Basildon line, with the change at Barking, platforms and live delays (from the departure boards, for trains in the next 2 hours). Journeys on the long trains via Rainham or Ockendon are only given when nothing goes via Basildon, e.g. during works, and are marked "(via Ockendon)".
 - `Traincliff STO to WCF 18:30`, `... tomorrow 8am`, `... friday`, `... 24/12` – journeys for a later time or day (a day with no time means 06:00).
 - `Traincliff help` – the list of commands.
 
