@@ -317,52 +317,75 @@ def plan_journeys(frm, to, when, fetch, count=JOURNEYS):
     return sorted(plans.values(), key=lambda j: j["startDateTime"])[:count]
 
 
-def _duration(minutes):
-    """"45 min", or "1h 06m" from an hour."""
-    if not isinstance(minutes, int):
-        return "? min"
-    return f"{minutes} min" if minutes < 60 else f"{minutes // 60}h {minutes % 60:02d}m"
+def _short_status(status):
+    """"on time" -> "OT", "3 minutes delayed" -> "+3m", "cancelled" -> "CANC", "delayed" -> "late"."""
+    m = re.match(r"(\d+) minutes? delayed", status or "")
+    if m:
+        return f"+{m.group(1)}m"
+    return {"on time": "OT", "cancelled": "CANC", "delayed": "late"}.get(status, status)
 
 
 def describe_journey(journey, live=None):
-    """"21:22 to 22:28 (1h 06m): Westcliff 21:22 platform 2 (on time) to Barking 21:57,
-    change to Barking 22:09 platform 7 to South Tottenham 22:28." `live` maps a leg's
+    """"21:22-22:28 (1h 06m): WCF 21:22 Plat.2 +3m > BKG 21:57/22:09 Plat.7 OT > STO 22:28".
+    Short, for a text: station codes, the change at Barking as arrive/leave times, and how
+    trains are running as OT (on time), +3m, late or CANC. `live` maps a leg's
     (station code, departure "HH:MM") to its platform and how it is running on the boards."""
-    parts = []
-    for leg in train_legs(journey):
-        dep, arr = leg.get("departurePoint"), leg.get("arrivalPoint")
+    legs = train_legs(journey)
+    text = ""
+    for n, leg in enumerate(legs):
+        dep = leg.get("departurePoint")
         when = _hm(leg.get("departureTime"))
-        text = f"{_name(dep)} {when}"
+        code = _code(dep) or _name(dep)
+        text += f"{code} {when}" if n == 0 else f"/{when}"
+        if n == 1 and journey.get("change") is not None and journey["change"] < QUICK_CHANGE:
+            text += f" ({journey['change']}m chg)"
         if leg_via(leg):
-            text += f" ({leg_via(leg)})"
+            text += f" {leg_via(leg)}"
         info = (live or {}).get((_code(dep), when)) or {}
         if info.get("platform"):
-            text += f" platform {info['platform']}"
+            text += f" Plat.{info['platform']}"
         if info.get("status"):
-            text += f" ({info['status']})"
-        parts.append(f"{text} to {_name(arr)} {_hm(leg.get('arrivalTime'))}")
-    change = journey.get("change")
-    joint = (f", quick change ({change} min) to " if change is not None and change < QUICK_CHANGE
-             else ", change to ")
-    return (f"{_hm(journey.get('startDateTime'))} to {_hm(journey.get('arrivalDateTime'))} "
-            f"({_duration(journey.get('duration'))}): " + joint.join(parts) + ".")
+            text += f" {_short_status(info['status'])}"
+        arr = leg.get("arrivalPoint")
+        text += f" > {_code(arr) or _name(arr)} {_hm(leg.get('arrivalTime'))}"
+    return (f"{_hm(journey.get('startDateTime'))}-{_hm(journey.get('arrivalDateTime'))} "
+            f"({_duration(journey.get('duration'))}): {text}")
 
 
-def journey_reply(frm, to, when, data, live=None, count=JOURNEYS):
-    """The text for one direction. The date given is the first journey's (the trains after
-    midnight are tomorrow's), and a journey on a later day than that gets its day added."""
-    journeys = (data or {}).get("journeys") or []
-    first = _dt(journeys[0].get("startDateTime")) if journeys else None
-    day = (first or when).date()
-    head = f"{STATIONS[frm][1]} to {STATIONS[to][1]}, {day:%a %d %b}"
+def _day(start, now):
+    """"" for today, "Tue" within the week, "Tue 22/12" further ahead."""
+    if start is None or start.date() == now.date():
+        return ""
+    if (start.date() - now.date()).days < 7:
+        return f"{start:%a}"
+    return f"{start:%a %d/%m}"
+
+
+def journey_reply(frm, to, when, data, live=None, count=JOURNEYS, now=None):
+    """The text for one direction, e.g. "STO>WCF Tue 1) 06:22-07:35 (1h 13m): ... 2) ...".
+    No date for today; a journey on another day than the first gets its own day."""
+    now = now or datetime.now(UK)
+    journeys = (data or {}).get("journeys")[:count] if (data or {}).get("journeys") else []
+    head = f"{frm}>{to}"
     if not journeys:
-        return head + ": no journeys found."
+        day = _day(when, now)
+        return f"{head}{' ' + day if day else ''}: no trains found."
+    first_day = _day(_dt(journeys[0].get("startDateTime")), now)
+    head += f" {first_day}" if first_day else ""
     parts = []
-    for n, j in enumerate(journeys[:count], 1):
-        start = _dt(j.get("startDateTime"))
-        label = f"{start:%a} " if start and start.date() != day else ""
-        parts.append(f"{n}) {label}{describe_journey(j, live)}")
-    return head + ". " + " ".join(parts)
+    for n, j in enumerate(journeys, 1):
+        day = _day(_dt(j.get("startDateTime")), now)
+        label = f"{day} " if day != first_day and day else ""
+        number = f"{n}) " if len(journeys) > 1 else ""
+        parts.append(f"{number}{label}{describe_journey(j, live)}.")
+    return f"{head}: " + " ".join(parts)
+
+
+def _duration(minutes):
+    """"45m", or "1h 06m" from an hour."""
+    if not isinstance(minutes, int):
+        return "?"
+    return f"{minutes}m" if minutes < 60 else f"{minutes // 60}h {minutes % 60:02d}m"
 
 
 def live_legs(journeys, now, fetch_board, hours=30, status_hours=2):
