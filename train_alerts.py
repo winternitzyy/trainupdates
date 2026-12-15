@@ -34,6 +34,8 @@ Environment variables:
   WEEKLY_PREVIEW   If set to "1", only send the coming weekend's preview now.
   TEST_BOARDS      If set to "1", only send what the board alert would say now.
   TEST_ASK         Only print the text-back reply to this text, e.g. "Traincliff WCF to STO".
+                   Texts separated by "|" are one person's conversation, e.g.
+                   "Traincliff WCF 7:30 | Traincliff earlier".
   TEST_AFTER_SHABBAT  If set to "1", only send a test of the after-Shabbat text,
                    using an example disruption if every line is running normally.
   RUN_MINUTES      Keep checking for this many minutes (default 0 = check once).
@@ -890,8 +892,13 @@ def main():
         return 0
 
     if os.environ.get("TEST_ASK"):
-        # What the phone would text back to someone who sent this.
-        print("Text-back reply: " + plain_text("Traincliff: " + reply_to(os.environ["TEST_ASK"], lines)), flush=True)
+        # What the phone would text back to someone who sent this. Several texts separated by
+        # "|" are a conversation from one person, e.g. "Traincliff WCF 7:30 | Traincliff earlier".
+        memory = {}
+        for ask in [a.strip() for a in os.environ["TEST_ASK"].split("|") if a.strip()]:
+            print(f"Text: {ask}", flush=True)
+            print("Text-back reply: " + plain_text("Traincliff: " + reply_to(ask, lines, memory=memory,
+                                                                             sender="u0")), flush=True)
         return 0
 
     if os.environ.get("TEST_SMS") == "1":

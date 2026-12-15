@@ -14,7 +14,7 @@ on:
           - Text-back
         default: Current status
       question:
-        description: "For Text-back: the text someone sends to the phone"
+        description: "For Text-back: the text someone sends to the phone (several separated by |)"
         type: string
         default: "Traincliff WCF to STO"
       dry_run:
