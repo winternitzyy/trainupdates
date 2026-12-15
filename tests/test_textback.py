@@ -53,12 +53,29 @@ class BasildonFirstTests(unittest.TestCase):
         self.assertEqual([j["startDateTime"][11:16] for j in found], ["21:00", "21:30", "21:40"])
         self.assertEqual(asked[1], datetime(2026, 12, 14, 21, 11, tzinfo=textback.UK))
 
-    def test_change_on_the_way_to_barking_left_out(self):
-        two = journey("06:13", BASILDON)
-        two["legs"] = [leg("WCF", "BKG", "06:13", "06:18"), leg("WCF", "BKG", "06:22", "06:53")]
-        data = {"journeys": [two, journey("06:22", BASILDON)]}
-        found = textback.find_journeys("WCF", "BKG", NOW, lambda f, t, w: data)
-        self.assertEqual([j["startDateTime"][11:16] for j in found], ["06:22"])
+    def change(self, start, arrive):
+        j = journey(start, BASILDON)
+        j["arrivalDateTime"] = f"2026-12-14T{arrive}:00"
+        j["legs"] = [leg("WCF", "BKG", start, "08:00"), leg("WCF", "BKG", "08:05", arrive)]
+        return j
+
+    def direct(self, start, arrive):
+        j = journey(start, BASILDON)
+        j["arrivalDateTime"] = f"2026-12-14T{arrive}:00"
+        return j
+
+    def test_quicker_change_kept_slower_one_dropped(self):
+        data = {"journeys": [self.change("07:38", "08:21"), self.change("07:40", "08:50"),
+                             self.direct("08:11", "08:45"), self.direct("08:28", "09:06")]}
+        found = textback.find_journeys("WCF", "BKG", NOW, lambda f, t, w: data, 3)
+        # 07:40 with a change gets there after the 08:11 direct: left out.
+        self.assertEqual([j["startDateTime"][11:16] for j in found], ["07:38", "08:11", "08:28"])
+
+    def test_direct_wins_a_tie(self):
+        data = {"journeys": [self.change("08:11", "08:45"), self.direct("08:11", "08:45")]}
+        found = textback.find_journeys("WCF", "BKG", NOW, lambda f, t, w: data, 3)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(len(found[0]["legs"]), 1)
 
     def test_bus_or_change_when_no_direct_train(self):
         bus = journey("06:13", [])

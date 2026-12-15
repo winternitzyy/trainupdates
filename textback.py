@@ -255,15 +255,33 @@ def _is_bus(leg):
     return "bus" in ((leg.get("mode") or {}).get("id") or "")
 
 
+def _faster_options(journeys):
+    """Drop journeys that another one beats: leaving no earlier and arriving no later
+    (a direct train wins a tie)."""
+    kept = []
+    for j in journeys:
+        start, end = j.get("startDateTime") or "", j.get("arrivalDateTime") or ""
+        beaten = any(o is not j and (o.get("startDateTime") or "") >= start
+                     and (o.get("arrivalDateTime") or "") <= end
+                     and ((o.get("startDateTime") or "") > start or (o.get("arrivalDateTime") or "") < end
+                          or len(train_legs(o)) < len(train_legs(j)))
+                     for o in journeys)
+        if not beaten:
+            kept.append(j)
+    return sorted(kept, key=lambda j: j.get("startDateTime") or "")
+
+
 def find_journeys(frm, to, when, fetch, count=JOURNEYS, pages=3):
     """The next `count` journeys for one half of the trip (to or from Barking), best first:
-    1. one direct train via Basildon;
-    2. only if there is none, one direct long train via Rainham or Ockendon;
-    3. only if there is neither (e.g. engineering works), journeys with a replacement bus
-       or another change on the way.
+    - direct trains via Basildon, plus journeys with a change on the way when they get
+      there sooner (e.g. a fast train that doesn't stop at Barking, then a stopping one);
+    - only if no direct train goes via Basildon: the direct long trains via Rainham or
+      Ockendon (and quicker journeys with a change);
+    - only if there is no direct train at all (e.g. engineering works): journeys with
+      a change, or with a replacement bus.
     `fetch(frm, to, when)` is fetch_journeys; it is asked again from after the last
     journey when other journeys crowd out the direct Basildon ones."""
-    main, long, other, seen = [], [], [], set()
+    main, long, changes, buses, seen = [], [], [], [], set()
     for _ in range(pages):
         journeys = (fetch(frm, to, when) or {}).get("journeys") or []
         new = [j for j in journeys if (j.get("startDateTime"), j.get("arrivalDateTime")) not in seen]
@@ -272,8 +290,10 @@ def find_journeys(frm, to, when, fetch, count=JOURNEYS, pages=3):
         for j in new:
             seen.add((j.get("startDateTime"), j.get("arrivalDateTime")))
             legs = train_legs(j)
-            if len(legs) > 1 or any(_is_bus(l) for l in legs):
-                other.append(j)
+            if any(_is_bus(l) for l in legs):
+                buses.append(j)
+            elif len(legs) > 1:
+                changes.append(j)
             else:
                 (long if journey_via(j) else main).append(j)
         if len(main) >= count:
@@ -282,7 +302,14 @@ def find_journeys(frm, to, when, fetch, count=JOURNEYS, pages=3):
             when = datetime.fromisoformat(new[-1]["startDateTime"]).replace(tzinfo=UK) + timedelta(minutes=1)
         except (KeyError, TypeError, ValueError):
             break
-    return (main or long or other)[:count]
+    direct = main or long
+    if direct:
+        # A change only counts if it beats the direct trains, so up to the last direct one.
+        last = max(j.get("startDateTime") or "" for j in direct)
+        options = _faster_options(direct + [j for j in changes if (j.get("startDateTime") or "") <= last])
+    else:
+        options = _faster_options(changes) or _faster_options(buses)
+    return options[:count]
 
 
 def _dt(value):
