@@ -231,6 +231,20 @@ def _name(point):
     return re.sub(r"\s+(Rail|Underground|DLR)?\s*Station$", "", (point or {}).get("commonName") or "?")
 
 
+# National Rail codes of the other stations our journeys can use, for their departure boards.
+CRS = {"Southend Central": "SOC", "Southend East": "SOE", "Shoeburyness": "SRY", "Thorpe Bay": "TPB",
+       "Chalkwell": "CHW", "Leigh-on-Sea": "LES", "Benfleet": "BEF", "Pitsea": "PSE", "Basildon": "BSO",
+       "Laindon": "LAI", "West Horndon": "WHO", "Upminster": "UPM", "Stanford-le-Hope": "SFO",
+       "East Tilbury": "ETL", "Tilbury Town": "TIL", "Grays": "GRY", "Chafford Hundred": "CFH",
+       "Ockendon": "OCK", "Purfleet": "PFL", "Rainham (Essex)": "RNM", "Rainham": "RNM",
+       "Dagenham Dock": "DDK", "West Ham": "WEH", "Limehouse": "LHS", "London Fenchurch Street": "FST"}
+
+
+def _crs(point):
+    """The National Rail code of a station: ours, or one of CRS."""
+    return _code(point) or CRS.get(_name(point))
+
+
 def _code(point):
     return next((c for c, (stop, _) in STATIONS.items() if stop == (point or {}).get("naptanId")), None)
 
@@ -395,7 +409,7 @@ def describe_journey(journey, live=None):
             text += f" {leg_via(leg)}"
         if _is_bus(leg):
             text += " BUS"  # rail replacement bus
-        info = (live or {}).get((_code(dep), when)) or {}
+        info = (live or {}).get((_crs(dep), when)) or {}
         if info.get("platform"):
             text += f" Plat.{info['platform']}"
         if info.get("status"):
@@ -452,7 +466,7 @@ def live_legs(journeys, now, fetch_board, hours=30, status_hours=2):
     live, boards = {}, {}
     for journey in journeys:
         for leg in train_legs(journey):
-            frm, to = _code(leg.get("departurePoint")), _code(leg.get("arrivalPoint"))
+            frm, to = _crs(leg.get("departurePoint")), _crs(leg.get("arrivalPoint"))
             dep = _dt(leg.get("departureTime"))
             if dep is None or not frm or not to or not now - timedelta(minutes=5) <= dep <= now + timedelta(hours=hours):
                 continue

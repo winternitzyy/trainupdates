@@ -245,6 +245,17 @@ class JourneyTests(unittest.TestCase):
         self.assertEqual(live[("WCF", "21:22")], {"platform": "2", "status": ""})
         self.assertEqual(asked[0], datetime(2026, 12, 14, 21, 17, tzinfo=UK))
 
+    def test_platform_at_a_change_on_the_way(self):
+        j = {"startDateTime": "2026-12-14T21:38:00", "arrivalDateTime": "2026-12-14T22:21:00", "duration": 43,
+             "legs": [leg("WCF", "BKG", "21:38", "22:07"), leg("WCF", "BKG", "22:13", "22:21")]}
+        j["legs"][0]["arrivalPoint"] = {"commonName": "Upminster Rail Station", "naptanId": "910GUPMNSTR"}
+        j["legs"][1]["departurePoint"] = {"commonName": "Upminster Rail Station", "naptanId": "910GUPMNSTR"}
+        boards = {("WCF", "UPM"): [{"std": "2026-12-14T21:38:00", "platform": "1"}],
+                  ("UPM", "BKG"): [{"std": "2026-12-14T22:13:00", "platform": "4"}]}
+        live = textback.live_legs([j], NOW, lambda f, t, w: {"trainServices": boards[(f, t)]})
+        self.assertEqual(textback.describe_journey(j, live),
+                         "21:38-22:21 (43m): 21:38 Plat.1 OT > Upminster 22:07/22:13 Plat.4 OT > BKG 22:21")
+
     def test_trains_more_than_a_day_away_are_not_looked_up(self):
         calls = []
         textback.live_legs(JOURNEYS["journeys"], NOW - timedelta(hours=31), lambda f, t, w: calls.append(f))
