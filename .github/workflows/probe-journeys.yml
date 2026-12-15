@@ -2,6 +2,11 @@ name: Probe journeys
 
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        description: "Probe script in scripts/, with arguments"
+        type: string
+        default: probe_journeys.py
 
 jobs:
   probe:
@@ -11,4 +16,4 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python scripts/probe_journeys.py
+      - run: python scripts/${{ inputs.script || 'probe_journeys.py' }}
