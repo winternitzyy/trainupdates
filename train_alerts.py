@@ -738,7 +738,8 @@ def status_reply(lines):
     return " ".join(format_problem(v, limit=300) for v in current.values())
 
 
-FOLLOW_UP_MINUTES = 20  # the same request again within this time gives the journeys after
+FOLLOW_UP_MINUTES = 20
+EARLIER_MINUTES = 90  # "earlier" looks for journeys in the 90 minutes before the first one given  # the same request again within this time gives the journeys after
 
 
 def _same_request(text):
@@ -754,11 +755,20 @@ def reply_to(text, lines, now=None, memory=None, sender=None):
     last = memory.get(sender) if sender else None
     if last and now - datetime.fromisoformat(last["at"]) > timedelta(minutes=FOLLOW_UP_MINUTES):
         last = None
-    starts = {}
-    if request[0] == "more":
-        request = ("journey", [tuple(p) for p in last["pairs"]], now) if last else textback.parse("next", now)
-        starts = dict(last["after"]) if last else {}
-    elif request[0] == "journey" and last and last["text"] == _same_request(text):
+    starts, ends, asked = {}, {}, _same_request(text)
+    if request[0] == "earlier" and not last:
+        return "Text Traincliff with a journey first (e.g. Traincliff WCF 7:30), then Traincliff earlier."
+    if request[0] in ("more", "earlier"):
+        if last:
+            asked = last["text"]  # keep what was first asked, e.g. "next" means 1 train
+            if request[0] == "earlier":
+                ends = dict(last.get("first") or {})
+            else:
+                starts = dict(last["after"])
+            request = ("journey", [tuple(p) for p in last["pairs"]], now)
+        else:
+            request = textback.parse("next", now)
+    elif request[0] == "journey" and last and last["text"] == asked:
         starts = dict(last["after"])
     if request[0] == "status":
         return status_reply(lines)
@@ -767,29 +777,39 @@ def reply_to(text, lines, now=None, memory=None, sender=None):
         key = os.environ.get("TFL_APP_KEY")
         # "next" means just the next train; otherwise JOURNEYS (2) each way.
         just_next = r"\bnext\b(?!\s+(week|mon|tue|wed|thu|fri|sat|sun))"  # not "next week" / "next tuesday"
-        if re.search(just_next, text, re.I) or (request[0] == "journey" and starts and last
-                                                and re.search(just_next, last["text"])):
+        if re.search(just_next, asked, re.I):
             count = 1
         else:
             count = textback.JOURNEYS
-        replies, after = [], {}
+        replies, after, first = [], {}, {}
+        fetch = lambda a, b, w: textback.fetch_journeys(a, b, w, key)
         for frm, to in pairs:
             start = when
             if f"{frm}>{to}" in starts:  # a follow-up: from just after the last journey given
                 start = datetime.fromisoformat(starts[f"{frm}>{to}"]) + timedelta(minutes=1)
-            data = {"journeys": textback.plan_journeys(
-                frm, to, start, lambda a, b, w: textback.fetch_journeys(a, b, w, key), count)}
+            if f"{frm}>{to}" in ends:  # "earlier": the journeys just before the first one given
+                end = datetime.fromisoformat(ends[f"{frm}>{to}"])
+                start = end - timedelta(minutes=EARLIER_MINUTES)
+                found = [j for j in textback.plan_journeys(frm, to, start, fetch, count + 4)
+                         if textback._dt(j["startDateTime"]) < end]
+                data = {"journeys": found[-count:]}
+            else:
+                data = {"journeys": textback.plan_journeys(frm, to, start, fetch, count)}
             live = {}
             if os.environ.get("NR_LDB_KEY"):
                 live = textback.live_legs(data["journeys"], now,
                                           lambda a, b, w: live_trains.fetch_national_rail(a, b, w))
             replies.append(textback.journey_reply(frm, to, start, data, live, count, now))
             if data["journeys"]:
-                last_start = textback._dt(data["journeys"][-1]["startDateTime"])
-                after[f"{frm}>{to}"] = last_start.isoformat()
+                after[f"{frm}>{to}"] = textback._dt(data["journeys"][-1]["startDateTime"]).isoformat()
+                first[f"{frm}>{to}"] = textback._dt(data["journeys"][0]["startDateTime"]).isoformat()
+            elif last:  # nothing found: keep where we were, so "more" / "earlier" still work
+                for key_, store in (("after", after), ("first", first)):
+                    if f"{frm}>{to}" in (last.get(key_) or {}):
+                        store[f"{frm}>{to}"] = last[key_][f"{frm}>{to}"]
         if sender:
-            memory[sender] = {"text": _same_request(text), "pairs": [list(p) for p in pairs],
-                              "after": after, "at": now.isoformat()}
+            memory[sender] = {"text": asked, "pairs": [list(p) for p in pairs],
+                              "after": after, "first": first, "at": now.isoformat()}
         return " ".join(replies)
     if request[0] == "help":
         return textback.HELP

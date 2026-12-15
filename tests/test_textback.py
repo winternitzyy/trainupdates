@@ -339,6 +339,23 @@ class FollowUpTests(unittest.TestCase):
             reply = train_alerts.reply_to("Traincliff wcf next tuesday", ["c2c"], NOW, {}, "u1")
         self.assertIn("2) ", reply)
 
+    def test_earlier(self):
+        memory = {}
+        self.assertEqual(self.starts(self.ask("Traincliff wcf 22:20", memory)), ["22:22"])
+        # 22:22 is the last on the fake timetable after 22:20; before it come 21:52 and 22:08.
+        self.assertEqual(self.starts(self.ask("Traincliff earlier", memory, minutes=1)), ["21:52", "22:08"])
+        self.assertEqual(self.starts(self.ask("Traincliff earlier", memory, minutes=2)), ["21:22"])
+        self.assertEqual(self.starts(self.ask("Traincliff more", memory, minutes=3)), ["21:52", "22:08"])
+
+    def test_earlier_keeps_next_as_one_train(self):
+        memory = {}
+        self.ask("Traincliff next wcf", memory, minutes=40)  # 22:00: the 22:08
+        self.assertEqual(self.starts(self.ask("Traincliff earlier", memory, minutes=41)), ["21:52"])
+
+    def test_earlier_with_nothing_before(self):
+        reply = self.ask("Traincliff earlier", {})
+        self.assertTrue(reply.startswith("Text Traincliff with a journey first"))
+
     def test_more(self):
         memory = {}
         self.ask("Traincliff wcf sto", memory)

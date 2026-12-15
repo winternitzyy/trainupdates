@@ -52,6 +52,7 @@ HELP = ("Text Traincliff for how c2c and the Suffragette line are running. For t
         "stations, a time or a day in any order, e.g. Traincliff WCF to STO, Traincliff next, "
         "Traincliff next WCF, Traincliff to STO, Traincliff 2pm, Traincliff 14:00 tomorrow, "
         "Traincliff STO sunday 10am, Traincliff first train friday, Traincliff in 30 min. "
+        "Then Traincliff more or Traincliff earlier for later or earlier trains. "
         "Stations: WCF, BKG, STO.")
 
 
@@ -73,6 +74,9 @@ HELP_WORDS = {"help", "?", "info", "commands", "options", "menu", "how to", "wha
 MORE_WORDS = {"more", "later", "again", "next again", "later ones", "more trains", "after that", "then",
               "and then", "next one", "next ones", "the next one", "after", "later trains", "another",
               "others", "other"}
+# Asking for the journeys before the ones just given.
+EARLIER_WORDS = {"earlier", "before", "earlier ones", "earlier trains", "before that", "earlier one",
+                 "previous", "prev", "earlier please", "earlier pls", "back", "go back"}
 # Times of day: "tonight", "afternoon"...
 PARTS_OF_DAY = {"first": (4, 0), "early": (5, 0), "morning": (6, 0), "noon": (12, 0), "midday": (12, 0),
                 "lunchtime": (12, 0), "afternoon": (13, 0), "evening": (17, 0), "tonight": (18, 0),
@@ -96,6 +100,8 @@ def parse(text, now):
         return ("help",)
     if words in MORE_WORDS:
         return ("more",)
+    if words in EARLIER_WORDS:
+        return ("earlier",)
     if words in STATUS_WORDS or set(words.split()) <= STATUS_WORDS | {"the", "is", "are", "please", "pls"}:
         return ("status",)
 
