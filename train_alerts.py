@@ -766,8 +766,9 @@ def reply_to(text, lines, now=None, memory=None, sender=None):
         _, pairs, when = request
         key = os.environ.get("TFL_APP_KEY")
         # "next" means just the next train; otherwise JOURNEYS (2) each way.
-        if re.search(r"\bnext\b", text, re.I) or (request[0] == "journey" and starts and last
-                                                   and re.search(r"\bnext\b", last["text"])):
+        just_next = r"\bnext\b(?!\s+(week|mon|tue|wed|thu|fri|sat|sun))"  # not "next week" / "next tuesday"
+        if re.search(just_next, text, re.I) or (request[0] == "journey" and starts and last
+                                                and re.search(just_next, last["text"])):
             count = 1
         else:
             count = textback.JOURNEYS

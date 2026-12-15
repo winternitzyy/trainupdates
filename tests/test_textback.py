@@ -158,8 +158,16 @@ class ParseTests(unittest.TestCase):
         for text, (pairs, when) in cases.items():
             self.assertEqual(parse(text, NOW), ("journey", pairs, when), text)
 
+    def test_next_week(self):
+        at = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=UK)  # NOW is Monday 14th
+        self.assertEqual(parse("Traincliff next week Tuesday", NOW)[2], at(22, 6, 0))
+        self.assertEqual(parse("Traincliff next tuesday", NOW)[2], at(22, 6, 0))
+        self.assertEqual(parse("Traincliff sto next week", NOW)[1:], ([("STO", "WCF")], at(21, 6, 0)))
+        self.assertEqual(parse("Traincliff next week sunday 10am", NOW)[2], at(27, 10, 0))
+        self.assertEqual(parse("Traincliff tuesday", NOW)[2], at(15, 6, 0))
+
     def test_not_understood(self):
-        for text in ("Traincliff WCF to WCF", "Traincliff WCF to STO next week",
+        for text in ("Traincliff WCF to WCF", "Traincliff WCF to STO next year",
                      "Traincliff hello", "Traincliff WCF to STO 25:00"):
             self.assertEqual(parse(text, NOW), ("unknown",), text)
 
@@ -270,6 +278,12 @@ class FollowUpTests(unittest.TestCase):
         self.assertEqual(self.starts(self.ask("Traincliff next wcf", memory)), ["21:22"])
         self.assertEqual(self.starts(self.ask("Traincliff next wcf", memory, minutes=1)), ["21:52"])
         self.assertEqual(self.starts(self.ask("Traincliff more", memory, minutes=2)), ["22:08"])
+
+    def test_next_week_is_not_just_one_train(self):
+        with mock.patch.dict(os.environ, {"NR_LDB_KEY": ""}), \
+             mock.patch.object(textback, "fetch_journeys", side_effect=lambda f, t, w, k: fake_tfl(f, t, w)):
+            reply = train_alerts.reply_to("Traincliff wcf next tuesday", ["c2c"], NOW, {}, "u1")
+        self.assertIn("2) ", reply)
 
     def test_more(self):
         memory = {}

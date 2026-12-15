@@ -108,6 +108,10 @@ def parse(text, now):
     for st, en, _, _ in sorted(found, reverse=True):
         rest = rest[:st] + " " + rest[en:]
 
+    # "next week", "next week tuesday", "next tuesday": a day in next week (Monday to Sunday).
+    rest = re.sub(r"\bnext\s+week\b", " nextweek ", rest)
+    rest = re.sub(r"\bnext\s+(?=(mon|tue|wed|thu|fri|sat|sun))", " nextweek ", rest)
+    rest = re.sub(r"\bweek\s+(?=(mon|tue|wed|thu|fri|sat|sun))", " ", rest)
     when = parse_when(" ".join(w for w in rest.split() if w not in FILLER), now)
     if when is None:
         return ("unknown",)
@@ -154,10 +158,16 @@ def parse_when(text, now):
         day = now.date() + timedelta(days=1)
         text = re.sub(r"\btomorrow\b", "", text)
     else:
+        next_week = re.search(r"\bnextweek\b", text)
+        text = re.sub(r"\bnextweek\b", "", text)
         m = re.search(r"\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b", text)
-        if m:
+        if next_week:
+            monday = now.date() + timedelta(days=7 - now.weekday())
+            day = monday + timedelta(days=DAYS.index(m.group(1)) if m else 0)
+        elif m:
             ahead = (DAYS.index(m.group(1)) - now.weekday()) % 7
             day = now.date() + timedelta(days=ahead)
+        if m:
             text = text[:m.start()] + text[m.end():]
     text = re.sub(r"\b(at|from|on|leaving|today)\b", "", text).strip()
     named_day = day != now.date()
