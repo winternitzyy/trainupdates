@@ -264,6 +264,8 @@ def find_journeys(frm, to, when, fetch, count=JOURNEYS, pages=3):
             break
         for j in new:
             seen.add((j.get("startDateTime"), j.get("arrivalDateTime")))
+            if "BKG" in (frm, to) and len(train_legs(j)) > 1:
+                continue  # to or from Barking we only want one direct train, not a change on the way
             (long if journey_via(j) else main).append(j)
         if len(main) >= count:
             break
@@ -347,7 +349,8 @@ def describe_journey(journey, live=None):
         dep = leg.get("departurePoint")
         when = _hm(leg.get("departureTime"))
         text += when if n == 0 else f"/{when}"  # the from station is already at the start
-        if n == 1 and journey.get("change") is not None and journey["change"] < QUICK_CHANGE:
+        if n > 0 and _code(dep) == "BKG" and journey.get("change") is not None \
+                and journey["change"] < QUICK_CHANGE:
             text += f" ({journey['change']}m chg)"
         if leg_via(leg):
             text += f" {leg_via(leg)}"

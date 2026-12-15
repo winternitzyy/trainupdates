@@ -53,6 +53,13 @@ class BasildonFirstTests(unittest.TestCase):
         self.assertEqual([j["startDateTime"][11:16] for j in found], ["21:00", "21:30", "21:40"])
         self.assertEqual(asked[1], datetime(2026, 12, 14, 21, 11, tzinfo=textback.UK))
 
+    def test_change_on_the_way_to_barking_left_out(self):
+        two = journey("06:13", BASILDON)
+        two["legs"] = [leg("WCF", "BKG", "06:13", "06:18"), leg("WCF", "BKG", "06:22", "06:53")]
+        data = {"journeys": [two, journey("06:22", BASILDON)]}
+        found = textback.find_journeys("WCF", "BKG", NOW, lambda f, t, w: data)
+        self.assertEqual([j["startDateTime"][11:16] for j in found], ["06:22"])
+
     def test_long_trains_when_nothing_goes_via_basildon(self):
         data = {"journeys": [journey("21:10", OCKENDON)]}
         found = textback.find_journeys("WCF", "STO", NOW, lambda f, t, w: data)
