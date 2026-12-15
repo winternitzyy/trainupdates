@@ -57,7 +57,7 @@ class BasildonFirstTests(unittest.TestCase):
         data = {"journeys": [journey("21:10", OCKENDON)]}
         found = textback.find_journeys("WCF", "STO", NOW, lambda f, t, w: data)
         self.assertEqual(len(found), 1)
-        self.assertIn("WCF 21:10 via Ockendon > BKG", textback.describe_journey(found[0]))
+        self.assertIn("21:10-21:10 (1h 10m): via Ockendon > BKG", textback.describe_journey(found[0]))
 
 
 def single(frm, to, dep, arr, mode="national-rail", stops=None):
@@ -175,8 +175,8 @@ class JourneyTests(unittest.TestCase):
         live = textback.live_legs(JOURNEYS["journeys"], NOW, lambda frm, to, when: board)
         self.assertEqual(textback.journey_reply("WCF", "STO", NOW, JOURNEYS, live, now=NOW),
                          "WCF>STO: "
-                         "1) 21:22-22:28 (1h 06m): WCF 21:22 Plat.2 +3m > BKG 21:57/22:09 Plat.7 OT > STO 22:28. "
-                         "2) 21:38-22:48 (1h 10m): WCF 21:38 Plat.1 OT > BKG 22:16/22:29 Plat.7 CANC > STO 22:48.")
+                         "1) 21:22-22:28 (1h 06m): Plat.2 +3m > BKG 21:57/22:09 Plat.7 OT > STO 22:28. "
+                         "2) 21:38-22:48 (1h 10m): Plat.1 OT > BKG 22:16/22:29 Plat.7 CANC > STO 22:48.")
 
     def test_reply_without_boards(self):
         def broken(frm, to, when):
@@ -184,7 +184,7 @@ class JourneyTests(unittest.TestCase):
         live = textback.live_legs(JOURNEYS["journeys"], NOW, broken)
         self.assertEqual(live, {})
         self.assertTrue(textback.journey_reply("WCF", "STO", NOW, JOURNEYS, live, now=NOW).startswith(
-            "WCF>STO: 1) 21:22-22:28 (1h 06m): WCF 21:22 > BKG 21:57/22:09 > STO 22:28."))
+            "WCF>STO: 1) 21:22-22:28 (1h 06m): BKG 21:57/22:09 > STO 22:28."))
 
     def test_tomorrow_gets_platform_but_no_running(self):
         board = {"trainServices": [{"std": "2026-12-14T21:22:00", "etd": "2026-12-14T21:30:00", "platform": "2"}]}
