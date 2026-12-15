@@ -29,6 +29,7 @@ JOURNEYS = 2  # trains per direction in an answer without "next"
 # when TfL's planner wouldn't. Changes under QUICK_CHANGE minutes are marked in the reply.
 MIN_CHANGE = 1
 QUICK_CHANGE = 4
+TIGHT_CHANGE = 1  # with a change this short, a train with more time to change is given too
 
 # Station code -> (TfL stop id, name used in replies)
 STATIONS = {
@@ -354,7 +355,7 @@ def plan_journeys(frm, to, when, fetch, count=JOURNEYS):
     are just find_journeys. Each journey gets "change": minutes at Barking."""
     if "BKG" in (frm, to):
         return find_journeys(frm, to, when, fetch, count)
-    plans, start, last_key = {}, when, None
+    plans, others, start, last_key = {}, {}, when, None
     for _ in range(count + 3):
         firsts = find_journeys(frm, "BKG", start, fetch, count)
         if not firsts:
@@ -378,6 +379,7 @@ def plan_journeys(frm, to, when, fetch, count=JOURNEYS):
             key = last_key = second["arrivalDateTime"]
             if key not in plans or plans[key]["startDateTime"] < journey["startDateTime"]:
                 plans[key] = journey
+            others.setdefault(key, []).append(journey)
         # Done once a later first train can only connect into later journeys than ours.
         if len(plans) >= count and last_key and last_key > sorted(plans)[count - 1]:
             break
@@ -385,7 +387,16 @@ def plan_journeys(frm, to, when, fetch, count=JOURNEYS):
         if last is None:
             break
         start = last + timedelta(minutes=1)
-    return sorted(plans.values(), key=lambda j: j["startDateTime"])[:count]
+    chosen = sorted(plans.values(), key=lambda j: j["startDateTime"])[:count]
+    # A change of TIGHT_CHANGE minutes is easy to miss: also give the latest earlier train
+    # making the same connection with more time at Barking (it doesn't count in `count`).
+    extra = []
+    for j in chosen:
+        if j["change"] <= TIGHT_CHANGE:
+            safer = [o for o in others.get(j["arrivalDateTime"], []) if o["change"] > TIGHT_CHANGE]
+            if safer:
+                extra.append(max(safer, key=lambda o: o["startDateTime"]))
+    return sorted(chosen + extra, key=lambda j: j["startDateTime"])
 
 
 def _short_status(status):

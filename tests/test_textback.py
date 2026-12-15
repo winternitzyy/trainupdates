@@ -122,6 +122,21 @@ def fake_tfl(frm, to, when):
 
 
 class PlanTests(unittest.TestCase):
+    def test_one_minute_change_also_gives_a_safer_train(self):
+        # 21:22 makes the 21:58 with 1 minute; nothing earlier makes it, so no extra.
+        plans = textback.plan_journeys("WCF", "STO", NOW, fake_tfl, 1)
+        self.assertEqual([p["startDateTime"][11:16] for p in plans], ["21:22"])
+
+        def tfl(frm, to, when):  # two c2c trains catch the 22:09: the 21:38 (13 min), the 21:52 (1 min)
+            if (frm, to) == ("WCF", "BKG"):
+                rows = [single("WCF", "BKG", d, a, stops=BASILDON)
+                        for d, a in (("21:38", "21:56"), ("21:52", "22:08")) if d >= when.strftime("%H:%M")]
+                return {"journeys": rows}
+            return {"journeys": [single("BKG", "STO", d, a, "overground")
+                                 for d, a in (("22:09", "22:28"), ("22:29", "22:48")) if d >= when.strftime("%H:%M")][:1]}
+        plans = textback.plan_journeys("WCF", "STO", NOW, tfl, 1)
+        self.assertEqual([(p["startDateTime"][11:16], p["change"]) for p in plans], [("21:38", 13), ("21:52", 1)])
+
     def test_one_minute_change_is_planned_and_marked(self):
         plans = textback.plan_journeys("WCF", "STO", NOW, fake_tfl, 3)
         # 21:22 gets to Barking 21:57 and makes the 21:58: a 1 minute change.

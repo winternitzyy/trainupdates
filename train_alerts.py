@@ -801,7 +801,7 @@ def reply_to(text, lines, now=None, memory=None, sender=None):
             if os.environ.get("NR_LDB_KEY"):
                 live = textback.live_legs(data["journeys"], now,
                                           lambda a, b, w: live_trains.fetch_national_rail(a, b, w))
-            replies.append(textback.journey_reply(frm, to, start, data, live, count, now))
+            replies.append(textback.journey_reply(frm, to, start, data, live, len(data["journeys"]), now))
             if data["journeys"]:
                 after[f"{frm}>{to}"] = textback._dt(data["journeys"][-1]["startDateTime"]).isoformat()
                 first[f"{frm}>{to}"] = textback._dt(data["journeys"][0]["startDateTime"]).isoformat()
