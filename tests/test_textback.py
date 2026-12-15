@@ -60,6 +60,20 @@ class BasildonFirstTests(unittest.TestCase):
         found = textback.find_journeys("WCF", "BKG", NOW, lambda f, t, w: data)
         self.assertEqual([j["startDateTime"][11:16] for j in found], ["06:22"])
 
+    def test_bus_or_change_when_no_direct_train(self):
+        bus = journey("06:13", [])
+        bus["legs"] = [leg("WCF", "BKG", "06:13", "06:40"), leg("WCF", "BKG", "06:45", "07:30", "replacement-bus")]
+        found = textback.find_journeys("WCF", "BKG", NOW, lambda f, t, w: {"journeys": [bus]})
+        self.assertEqual(len(found), 1)
+        self.assertIn("/06:45 BUS > BKG 07:30", textback.describe_journey(found[0]))
+
+    def test_long_train_beats_bus(self):
+        bus = journey("06:13", [])
+        bus["legs"] = [leg("WCF", "BKG", "06:13", "07:30", "replacement-bus")]
+        data = {"journeys": [bus, journey("06:30", OCKENDON)]}
+        found = textback.find_journeys("WCF", "BKG", NOW, lambda f, t, w: data)
+        self.assertEqual([j["startDateTime"][11:16] for j in found], ["06:30"])
+
     def test_long_trains_when_nothing_goes_via_basildon(self):
         data = {"journeys": [journey("21:10", OCKENDON)]}
         found = textback.find_journeys("WCF", "STO", NOW, lambda f, t, w: data)

@@ -207,7 +207,7 @@ def parse_when(text, now):
 
 def fetch_journeys(frm, to, when, app_key=None):
     params = {"date": f"{when:%Y%m%d}", "time": f"{when:%H%M}", "timeIs": "Departing",
-              "mode": "national-rail,overground", "journeyPreference": "LeastTime"}
+              "mode": "national-rail,overground,replacement-bus", "journeyPreference": "LeastTime"}
     if app_key:
         params["app_key"] = app_key
     url = (JOURNEY_URL.format(frm=STATIONS[frm][0], to=STATIONS[to][0]) + "?"
@@ -251,12 +251,19 @@ def journey_via(journey):
     return next((v for v in map(leg_via, train_legs(journey)) if v), None)
 
 
+def _is_bus(leg):
+    return "bus" in ((leg.get("mode") or {}).get("id") or "")
+
+
 def find_journeys(frm, to, when, fetch, count=JOURNEYS, pages=3):
-    """The next `count` journeys using the Basildon line. The long trains via Rainham or
-    Ockendon are only given when no journey goes via Basildon, e.g. during works.
+    """The next `count` journeys for one half of the trip (to or from Barking), best first:
+    1. one direct train via Basildon;
+    2. only if there is none, one direct long train via Rainham or Ockendon;
+    3. only if there is neither (e.g. engineering works), journeys with a replacement bus
+       or another change on the way.
     `fetch(frm, to, when)` is fetch_journeys; it is asked again from after the last
-    journey when long trains crowd out the Basildon ones."""
-    main, long, seen = [], [], set()
+    journey when other journeys crowd out the direct Basildon ones."""
+    main, long, other, seen = [], [], [], set()
     for _ in range(pages):
         journeys = (fetch(frm, to, when) or {}).get("journeys") or []
         new = [j for j in journeys if (j.get("startDateTime"), j.get("arrivalDateTime")) not in seen]
@@ -264,16 +271,18 @@ def find_journeys(frm, to, when, fetch, count=JOURNEYS, pages=3):
             break
         for j in new:
             seen.add((j.get("startDateTime"), j.get("arrivalDateTime")))
-            if "BKG" in (frm, to) and len(train_legs(j)) > 1:
-                continue  # to or from Barking we only want one direct train, not a change on the way
-            (long if journey_via(j) else main).append(j)
+            legs = train_legs(j)
+            if len(legs) > 1 or any(_is_bus(l) for l in legs):
+                other.append(j)
+            else:
+                (long if journey_via(j) else main).append(j)
         if len(main) >= count:
             break
         try:
             when = datetime.fromisoformat(new[-1]["startDateTime"]).replace(tzinfo=UK) + timedelta(minutes=1)
         except (KeyError, TypeError, ValueError):
             break
-    return (main or long)[:count]
+    return (main or long or other)[:count]
 
 
 def _dt(value):
@@ -354,6 +363,8 @@ def describe_journey(journey, live=None):
             text += f" ({journey['change']}m chg)"
         if leg_via(leg):
             text += f" {leg_via(leg)}"
+        if _is_bus(leg):
+            text += " BUS"  # rail replacement bus
         info = (live or {}).get((_code(dep), when)) or {}
         if info.get("platform"):
             text += f" Plat.{info['platform']}"
