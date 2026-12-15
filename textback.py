@@ -24,7 +24,7 @@ UK = ZoneInfo("Europe/London")
 USER_AGENT = "trainupdates/1.0 (+https://github.com/winternitzyy/trainupdates)"
 JOURNEY_URL = "https://api.tfl.gov.uk/Journey/JourneyResults/{frm}/to/{to}"
 MAX_AGE_MINUTES = 10  # older requests (e.g. sent while the checker was restarting) get no reply
-JOURNEYS = 3
+JOURNEYS = 2  # trains per direction in an answer without "next"
 # Shortest change at Barking we plan for: someone who knows the station makes it even
 # when TfL's planner wouldn't. Changes under QUICK_CHANGE minutes are marked in the reply.
 MIN_CHANGE = 1

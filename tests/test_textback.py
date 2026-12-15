@@ -49,7 +49,7 @@ class BasildonFirstTests(unittest.TestCase):
         pages = [{"journeys": [journey("21:00", BASILDON), journey("21:10", OCKENDON)]},
                  {"journeys": [journey("21:30", BASILDON), journey("21:40", BASILDON)]}]
         asked = []
-        found = textback.find_journeys("WCF", "STO", NOW, lambda f, t, w: asked.append(w) or pages[len(asked) - 1])
+        found = textback.find_journeys("WCF", "STO", NOW, lambda f, t, w: asked.append(w) or pages[len(asked) - 1], 3)
         self.assertEqual([j["startDateTime"][11:16] for j in found], ["21:00", "21:30", "21:40"])
         self.assertEqual(asked[1], datetime(2026, 12, 14, 21, 11, tzinfo=textback.UK))
 
@@ -85,7 +85,7 @@ def fake_tfl(frm, to, when):
 
 class PlanTests(unittest.TestCase):
     def test_one_minute_change_is_planned_and_marked(self):
-        plans = textback.plan_journeys("WCF", "STO", NOW, fake_tfl)
+        plans = textback.plan_journeys("WCF", "STO", NOW, fake_tfl, 3)
         # 21:22 gets to Barking 21:57 and makes the 21:58: a 1 minute change.
         self.assertEqual([(p["startDateTime"][11:16], p["change"]) for p in plans],
                          [("21:22", 1), ("21:52", 2), ("22:08", 3)])
@@ -107,7 +107,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plans[0]["change"], 3)
 
     def test_barking_journeys_are_not_joined(self):
-        plans = textback.plan_journeys("WCF", "BKG", NOW, fake_tfl)
+        plans = textback.plan_journeys("WCF", "BKG", NOW, fake_tfl, 3)
         self.assertEqual([p["startDateTime"][11:16] for p in plans], ["21:22", "21:38", "21:52"])
 
 
@@ -262,8 +262,8 @@ class FollowUpTests(unittest.TestCase):
 
     def test_same_again_gives_later_journeys(self):
         memory = {}
-        self.assertEqual(self.starts(self.ask("Traincliff WCF to STO", memory)), ["21:22", "21:52", "22:08"])
-        self.assertEqual(self.starts(self.ask("Traincliff WCF to STO", memory, minutes=2)), ["22:22"])
+        self.assertEqual(self.starts(self.ask("Traincliff WCF to STO", memory)), ["21:22", "21:52"])
+        self.assertEqual(self.starts(self.ask("Traincliff WCF to STO", memory, minutes=2)), ["22:08", "22:22"])
 
     def test_next_is_one_train(self):
         memory = {}
@@ -274,7 +274,7 @@ class FollowUpTests(unittest.TestCase):
     def test_more(self):
         memory = {}
         self.ask("Traincliff wcf sto", memory)
-        self.assertEqual(self.starts(self.ask("Traincliff more", memory, minutes=1)), ["22:22"])
+        self.assertEqual(self.starts(self.ask("Traincliff more", memory, minutes=1)), ["22:08", "22:22"])
 
     def test_someone_else_or_much_later_starts_again(self):
         memory = {}
