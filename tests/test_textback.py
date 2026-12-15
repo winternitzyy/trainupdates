@@ -196,6 +196,11 @@ class ParseTests(unittest.TestCase):
         for text, (pairs, when) in cases.items():
             self.assertEqual(parse(text, NOW), ("journey", pairs, when), text)
 
+    def test_autocorrected_keyword(self):
+        for text in ("Train lift 7:30 wcf", "Train cliff 7:30 wcf", "trainclif 7:30 wcf", "Traincliffe 7:30 wcf",
+                     "Train-cliff 7:30 wcf"):
+            self.assertEqual(parse(text, NOW)[1], [("WCF", "STO")], text)
+
     def test_next_week(self):
         at = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=UK)  # NOW is Monday 14th
         self.assertEqual(parse("Traincliff next week Tuesday", NOW)[2], at(22, 6, 0))

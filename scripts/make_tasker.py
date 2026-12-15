@@ -22,7 +22,8 @@ DEFAULT_KEYWORD = "textcliff"
 DEFAULT_BOUNCE = "Your message was not sent. Please include the word Textcliff in your message."
 DEFAULT_FOOTER = "Sent by {name} {number}\n{time} {date}"
 MEN_SIM, WOMEN_SIM = "3 - Sim 1", "3 - Sim 2"
-TRAINCLIFF = r"(?i)^\s*traincliff\b"
+# Also what phones autocorrect it to: Train cliff, Train lift, Trainclif (as in textback.KEYWORD).
+TRAINCLIFF = r"(?i)^\s*train[\s-]*(cliffe?|clif|lift)\b"
 PHONE = r"^\+\d{10,}$"
 
 # Condition operators

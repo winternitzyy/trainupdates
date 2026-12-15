@@ -57,6 +57,9 @@ HELP = ("Text Traincliff for how c2c and the Suffragette line are running. For t
 
 # ---------------------------------------------------------------- reading requests
 
+# "Traincliff", and what phones autocorrect it to: Train cliff, Train lift, Trainclif, Traincliffe.
+# The same pattern is in scripts/make_tasker.py for the phone.
+KEYWORD = r"^\s*train[\s-]*(cliffe?|clif|lift)\b"
 # Words that carry no meaning in a request ("Traincliff what's the next train from WCF please").
 FILLER = {"next", "train", "trains", "the", "please", "pls", "plz", "thanks", "thx", "from", "to", "going",
           "go", "get", "me", "a", "i", "want", "need", "journey", "journeys", "route", "times", "time", "when",
@@ -84,7 +87,7 @@ def parse(text, now):
     order, with or without "to"/"from", and other words are ignored:
       WCF to STO, sto wcf, to STO, from Barking, next wcf, westcliff 2pm,
       14:00 tomorrow (both ways), next (both ways), first train sunday, tonight..."""
-    words = re.sub(r"^\s*traincliff\b[\s:,.-]*", "", text.strip(), flags=re.I).strip().lower()
+    words = re.sub(KEYWORD + r"[\s:,.-]*", "", text.strip(), flags=re.I).strip().lower()
     words = re.sub(r"\s*(->|→|>|–|—)\s*|\s+-\s+", " to ", words)
     words = re.sub(r"[!?,;'\"()]+", " ", words)
     words = re.sub(r"\.(?!\d)", " ", words)  # keep 18.30
