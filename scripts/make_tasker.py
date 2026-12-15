@@ -18,6 +18,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 PROJECT = os.path.join(ROOT, "tasker", "Textcliff.prj.xml")
+TRAINCLIFF_ONLY = os.path.join(ROOT, "tasker", "Traincliff.prj.xml")
 STAMP = "1760800000000"
 
 DEFAULT_KEYWORD = "textcliff"
@@ -324,6 +325,24 @@ def main():
     with open(PROJECT, "wb") as f:
         f.write(ET.tostring(root, encoding="utf-8", xml_declaration=False))
     print(f"Wrote {PROJECT}")
+
+    # Traincliff on its own, for a phone whose Textcliff runs on its own profiles: no Men /
+    # Women Textcliff profiles, so nothing is forwarded twice.
+    tc = el("TaskerData", sr="", dvi="1", tv=old.get("tv", "6.3.13"))
+    project = sub(tc, "Project", sr="proj0", ve="2")
+    sub(project, "cdate", STAMP)
+    sub(project, "name", "Traincliff")
+    sub(project, "pids", "911,913")
+    sub(project, "tids", "901,906,907,909")
+    tc.append(ntfy_profile)
+    tc.append(sms_profile(913, "Traincliff text-back", 909))
+    tc.append(keep["901"])
+    tc.append(keep["906"])
+    tc.append(task(907, "Traincliff alert", alert_task()))
+    tc.append(task(909, "Traincliff text-back", textback_task()))
+    with open(TRAINCLIFF_ONLY, "wb") as f:
+        f.write(ET.tostring(tc, encoding="utf-8", xml_declaration=False))
+    print(f"Wrote {TRAINCLIFF_ONLY}")
 
 
 if __name__ == "__main__":
