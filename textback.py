@@ -391,7 +391,7 @@ def _short_status(status):
 
 
 def describe_journey(journey, live=None):
-    """"21:22-22:28 (1h 06m): 21:22 Plat.2 +3m > BKG 21:57/22:09 Plat.7 OT > STO 22:28" (the from
+    """"21:22-22:28 (1h 06m): 21:22 Plat.2 +3m > BKG 21:57 ~ 22:09 Plat.7 OT > STO 22:28" (the from
     station is at the start of the answer, so it isn't repeated).
     Short, for a text: station codes, the change at Barking as arrive/leave times, and how
     trains are running as OT (on time), +3m, late or CANC. `live` maps a leg's
@@ -401,10 +401,10 @@ def describe_journey(journey, live=None):
     for n, leg in enumerate(legs):
         dep = leg.get("departurePoint")
         when = _hm(leg.get("departureTime"))
-        text += when if n == 0 else f"/{when}"  # the from station is already at the start
+        text += when if n == 0 else f" ~ {when}"  # the from station is already at the start
         if n > 0 and _code(dep) == "BKG" and journey.get("change") is not None \
                 and journey["change"] < QUICK_CHANGE:
-            text += f" ({journey['change']}m chg)"
+            text += f" ({journey['change']}m)"
         if leg_via(leg):
             text += f" {leg_via(leg)}"
         if _is_bus(leg):
