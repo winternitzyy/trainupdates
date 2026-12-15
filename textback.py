@@ -326,7 +326,7 @@ def _short_status(status):
 
 
 def describe_journey(journey, live=None):
-    """"21:22-22:28 (1h 06m): Plat.2 +3m > BKG 21:57/22:09 Plat.7 OT > STO 22:28" (the from
+    """"21:22-22:28 (1h 06m): 21:22 Plat.2 +3m > BKG 21:57/22:09 Plat.7 OT > STO 22:28" (the from
     station is at the start of the answer, so it isn't repeated).
     Short, for a text: station codes, the change at Barking as arrive/leave times, and how
     trains are running as OT (on time), +3m, late or CANC. `live` maps a leg's
@@ -336,8 +336,7 @@ def describe_journey(journey, live=None):
     for n, leg in enumerate(legs):
         dep = leg.get("departurePoint")
         when = _hm(leg.get("departureTime"))
-        if n > 0:
-            text += f"/{when}"  # the from station and time are already at the start of the line
+        text += when if n == 0 else f"/{when}"  # the from station is already at the start
         if n == 1 and journey.get("change") is not None and journey["change"] < QUICK_CHANGE:
             text += f" ({journey['change']}m chg)"
         if leg_via(leg):
@@ -349,8 +348,6 @@ def describe_journey(journey, live=None):
             text += f" {_short_status(info['status'])}"
         arr = leg.get("arrivalPoint")
         text += f" > {_code(arr) or _name(arr)} {_hm(leg.get('arrivalTime'))}"
-    text = text.strip()
-    text = text[2:] if text.startswith("> ") else text  # nothing to say about the first train
     return (f"{_hm(journey.get('startDateTime'))}-{_hm(journey.get('arrivalDateTime'))} "
             f"({_duration(journey.get('duration'))}): {text}")
 
