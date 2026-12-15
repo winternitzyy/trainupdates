@@ -3,8 +3,10 @@
 Run: python scripts/make_tasker.py
 
 Tasks kept as they were in the file: Label numbers, Traincliff send, Test lookup,
-Test send, Debug lookup. Built here: Men Textcliff, Women Textcliff, Traincliff alert,
-Traincliff text-back, and the four profiles.
+Test send, Debug lookup. Men / Women Textcliff come from tasker/textcliff_original.xml
+(as they were before the text-back) with a "stop on Traincliff" step added, unless
+USE_SETTINGS is switched on. Built here: Traincliff alert, Traincliff text-back, and the
+Traincliff text-back profile.
 
 Settings (keyword, bounce message, footer) come from tasker/settings.json, which the
 checker sends to the phone as "SETTINGS {...}"; the phone keeps the last copy in
@@ -25,6 +27,10 @@ MEN_SIM, WOMEN_SIM = "3 - Sim 1", "3 - Sim 2"
 # Also what phones autocorrect it to: Train cliff, Train lift, Trainclif (as in textback.KEYWORD).
 TRAINCLIFF = r"(?i)^\s*train[\s-]*(cliffe?|clif|lift)\b"
 PHONE = r"^\+\d{10,}$"
+
+# Textcliff (Men / Women) reading the keyword, bounce and footer from the settings sent by
+# the checker. Off for now: Textcliff keeps its original tasks until this is switched on.
+USE_SETTINGS = False
 
 # Condition operators
 MATCH, NOT_MATCH, REGEX, NOT_REGEX = 2, 3, 4, 5
@@ -274,6 +280,22 @@ def sms_profile(pid, name, tid):
     return p
 
 
+ORIGINAL = os.path.join(ROOT, "tasker", "textcliff_original.xml")
+
+
+def original_textcliff(tid):
+    """The Men / Women Textcliff task as it was before the text-back (fixed keyword, bounce
+    and footer, no settings), with one step added at the top: a Traincliff request is not
+    a Textcliff message, so stop (no forwarding and no bounce)."""
+    old = next(t for t in ET.parse(ORIGINAL).getroot().findall("Task") if t.findtext("id") == str(tid))
+    actions = [stop([("%SMSRB", REGEX, TRAINCLIFF)])] + old.findall("Action")
+    return task(tid, old.findtext("nme"), actions)
+
+
+def original_profile(pid):
+    return next(p for p in ET.parse(ORIGINAL).getroot().findall("Profile") if p.findtext("id") == str(pid))
+
+
 def main():
     old = ET.parse(PROJECT).getroot()
     keep = {t.findtext("id"): t for t in old.findall("Task") if t.findtext("id") in {"901", "906", "903", "905", "904"}}
@@ -285,13 +307,15 @@ def main():
     sub(project, "name", "Textcliff")
     sub(project, "pids", "910,912,911,913")
     sub(project, "tids", "901,902,908,906,907,909,903,905,904")
-    root.append(sms_profile(910, "Men Textcliff", 902))
-    root.append(sms_profile(912, "Women Textcliff", 908))
+    # Textcliff stays as it was for now (USE_SETTINGS = False); the settings version is
+    # men_task() / women_task(), to switch on later.
+    root.append(sms_profile(910, "Men Textcliff", 902) if USE_SETTINGS else original_profile(910))
+    root.append(sms_profile(912, "Women Textcliff", 908) if USE_SETTINGS else original_profile(912))
     root.append(ntfy_profile)
     root.append(sms_profile(913, "Traincliff text-back", 909))
     root.append(keep["901"])
-    root.append(task(902, "Men Textcliff", men_task()))
-    root.append(task(908, "Women Textcliff", women_task()))
+    root.append(task(902, "Men Textcliff", men_task()) if USE_SETTINGS else original_textcliff(902))
+    root.append(task(908, "Women Textcliff", women_task()) if USE_SETTINGS else original_textcliff(908))
     root.append(keep["906"])
     root.append(task(907, "Traincliff alert", alert_task()))
     root.append(task(909, "Traincliff text-back", textback_task()))

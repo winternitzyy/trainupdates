@@ -108,7 +108,7 @@ Test it without the phone: **Actions → Send test SMS**, choose *Text-back*, ty
 
 ## Phone settings sent through ntfy
 
-`tasker/settings.json` holds the Textcliff keyword, the bounce text and the footer. The checker posts it as `SETTINGS {...}` whenever it changes, and once a day. Tasker saves it (and the ntfy topic) in `%TcSettings` / `%TcTopic`, so changing the file in GitHub updates the phone without importing anything. With no internet the phone keeps using the saved copy. `{name}`, `{number}`, `{time}` and `{date}` in the footer become the sender's name, number, time and date.
+`tasker/settings.json` holds the Textcliff keyword, the bounce text and the footer. **For now Textcliff keeps its original tasks and doesn't use these** (`USE_SETTINGS = False` in `scripts/make_tasker.py`); the phone only takes the ntfy topic from the SETTINGS message. The Men / Women Textcliff tasks just stop on a Traincliff request, so it isn't bounced or forwarded. The checker posts it as `SETTINGS {...}` whenever it changes, and once a day. Tasker saves it (and the ntfy topic) in `%TcSettings` / `%TcTopic`, so changing the file in GitHub updates the phone without importing anything. With no internet the phone keeps using the saved copy. `{name}`, `{number}`, `{time}` and `{date}` in the footer become the sender's name, number, time and date.
 
 The Tasker project is made by `python scripts/make_tasker.py`, which writes `tasker/Textcliff.prj.xml`.
 
