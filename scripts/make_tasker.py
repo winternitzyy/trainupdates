@@ -277,7 +277,20 @@ def sms_profile(pid, name, tid):
     e = sub(p, "Event", sr="con0", ve="2")
     sub(e, "code", "7")
     sub(e, "pri", "0")
-    e.extend([i(0), s(1), s(2)])
+    e.extend([i(0), s(1), s(2), s(3), s(4)])
+    return p
+
+
+def ntfy_event_profile(pid, name, tid):
+    """Intent Received for ntfy messages, laid out exactly like the phone's own working profile
+    (arg1 and arg2 are numbers, arg3 and arg4 text)."""
+    p = el("Profile", sr=f"prof{pid}", ve="2")
+    for tag, text in (("cdate", STAMP), ("edate", STAMP), ("id", str(pid)), ("mid0", str(tid)), ("nme", name)):
+        sub(p, tag, text)
+    e = sub(p, "Event", sr="con0", ve="2")
+    sub(e, "code", "599")
+    sub(e, "pri", "0")
+    e.extend([s(0, "io.heckel.ntfy.MESSAGE_RECEIVED"), i(1), i(2), s(3), s(4)])
     return p
 
 
@@ -300,7 +313,7 @@ def original_profile(pid):
 def main():
     old = ET.parse(PROJECT).getroot()
     keep = {t.findtext("id"): t for t in old.findall("Task") if t.findtext("id") in {"901", "906", "903", "905", "904"}}
-    ntfy_profile = next(p for p in old.findall("Profile") if p.findtext("id") == "911")
+    ntfy_profile = ntfy_event_profile(911, "Traincliff", 907)
 
     root = el("TaskerData", sr="", dvi="1", tv=old.get("tv", "6.3.13"))
     project = sub(root, "Project", sr="proj0", ve="2")
