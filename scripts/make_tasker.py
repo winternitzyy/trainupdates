@@ -265,7 +265,10 @@ def task(tid, name, actions):
     sub(t, "nme", name)
     sub(t, "pri", "100")
     for n, a in enumerate(actions):
-        a.set("sr", f"act{n}")
+        # Tasker's importer wants sr first (sr="act0" ve="7"), as in its own exports.
+        ve = a.attrib.pop("ve", "7")
+        a.attrib.pop("sr", None)
+        a.attrib.update({"sr": f"act{n}", "ve": ve})
         t.append(a)
     return t
 
