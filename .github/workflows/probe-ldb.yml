@@ -19,3 +19,5 @@ jobs:
       - run: python scripts/${{ inputs.script || 'probe_ldb.py' }}
         env:
           NR_LDB_KEY: ${{ secrets.NR_LDB_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
