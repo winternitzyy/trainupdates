@@ -36,6 +36,7 @@ Environment variables:
   TEST_ASK         Only print the text-back reply to this text, e.g. "Traincliff WCF to STO".
                    Texts separated by "|" are one person's conversation, e.g.
                    "Traincliff WCF 7:30 | Traincliff earlier".
+  SEND_SETTINGS    If set to "1", only send the Tasker settings to the phone now.
   TEST_AFTER_SHABBAT  If set to "1", only send a test of the after-Shabbat text,
                    using an example disruption if every line is running normally.
   RUN_MINUTES      Keep checking for this many minutes (default 0 = check once).
@@ -889,6 +890,11 @@ def main():
             problems = ["c2c: Severe Delays since Sat 14:32. Signal failure at Upminster. "
                         "Still disrupted. (example)"]
         send_all(["TEST. " + " ".join(problems)], dry_run)
+        return 0
+
+    if os.environ.get("SEND_SETTINGS") == "1":
+        # Send the Tasker settings now, e.g. right after importing a new Tasker project.
+        push_settings({}, dry_run)
         return 0
 
     if os.environ.get("TEST_ASK"):

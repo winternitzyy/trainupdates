@@ -12,6 +12,7 @@ on:
           - After Shabbat
           - Board check
           - Text-back
+          - Send settings
         default: Current status
       question:
         description: "For Text-back: the text someone sends to the phone (several separated by |)"
@@ -48,4 +49,5 @@ jobs:
           TEST_AFTER_SHABBAT: ${{ inputs.message == 'After Shabbat' && '1' || '' }}
           TEST_BOARDS: ${{ inputs.message == 'Board check' && '1' || '' }}
           TEST_ASK: ${{ inputs.message == 'Text-back' && inputs.question || '' }}
+          SEND_SETTINGS: ${{ inputs.message == 'Send settings' && '1' || '' }}
         run: python train_alerts.py
