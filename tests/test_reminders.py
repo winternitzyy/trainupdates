@@ -49,7 +49,7 @@ class MorningTests(unittest.TestCase):
         text = send.call_args[0][0][0]
         self.assertTrue(text.startswith("Morning update: c2c: Severe disruption. Lines blocked. Still disrupted."))
         self.assertNotIn("Suffragette", text)
-        self.assertTrue(text.endswith("Text Traincliff for updates."))
+        self.assertTrue(text.endswith("Text back \"Traincliff\" for updates."))
         self.assertNotIn("live", state["c2c"])
 
     def test_no_text_when_all_good(self):
@@ -70,7 +70,7 @@ class OneTextPerDisruptionTests(unittest.TestCase):
         good = {"suffragette": dict(self.SUFF, ok=True)}
         first = train_alerts.build_messages(good, {"suffragette": dict(self.SUFF)}, NOW)
         self.assertEqual(len(first), 1)
-        self.assertTrue(first[0].endswith("Text Traincliff for updates."))
+        self.assertTrue(first[0].endswith("Text back \"Traincliff\" for updates."))
         changed = dict(self.SUFF, summary="Part Suspended", reasons=["Something completely new happened."])
         self.assertEqual(train_alerts.build_messages({"suffragette": dict(self.SUFF)},
                                                      {"suffragette": changed}, NOW + timedelta(hours=1)), [])

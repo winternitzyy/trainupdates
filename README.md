@@ -63,11 +63,11 @@ Traincliff Alerts: c2c: 1 train cancelled and 1 train delayed. This is most like
 
 Only last-minute cancellations count: a train seen running that is cancelled in the last 30 minutes before it is due. Trains cancelled earlier than that (or already cancelled when they first show on the board) are planned and left out. What the boards showed is remembered between runs.
 
-The alert is texted once, ending "Text Traincliff for updates."; further cancellations don't send more texts. There is no text when the boards clear up; after 15 minutes with no problems, the next problem is a new alert. If the disruption is then announced officially, the normal alerts take over. **Actions → Send test SMS → Board check** shows what the board alert would say right now.
+The alert is texted once, ending `Text back "Traincliff" for updates.`; further cancellations don't send more texts. There is no text when the boards clear up; after 15 minutes with no problems, the next problem is a new alert. If the disruption is then announced officially, the normal alerts take over. **Actions → Send test SMS → Board check** shows what the board alert would say right now.
 
 ### One text per disruption
 
-A disruption is texted once, when it starts, ending "Text Traincliff for updates." so people text the phone for the latest. Nothing more is texted while it lasts (changes, worse or better, aren't texted) until the line is back to Good Service, which is texted.
+A disruption is texted once, when it starts, ending `Text back "Traincliff" for updates.` so people text the phone for the latest. Nothing more is texted while it lasts (changes, worse or better, aren't texted) until the line is back to Good Service, which is texted.
 
 ### Morning update and brief all-clears
 

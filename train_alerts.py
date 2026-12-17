@@ -175,7 +175,7 @@ def strip_line_name(reason, line):
     return reason
 
 
-FOR_UPDATES = "Text Traincliff for updates."
+FOR_UPDATES = 'Text back "Traincliff" for updates.'
 
 
 def all_reasons(status):
