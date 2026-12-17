@@ -79,7 +79,7 @@ def action(code, args, cond=None, keep_going=False):
     sub(a, "code", str(code))
     if keep_going:
         sub(a, "se", "false")
-    if cond:
+    if cond is not None and (not isinstance(cond, list) or cond):
         a.append(conditions(*cond) if isinstance(cond, list) else cond)
     for arg in args:
         a.append(arg)
@@ -88,7 +88,9 @@ def action(code, args, cond=None, keep_going=False):
 
 # ------------------------------------------------------------------ actions
 
-def set_var(name, value, cond=None, recurse=False, append=False):
+def set_var(name, value, cond=None, recurse=False, append=False, any_=False):
+    if cond and any_:
+        cond = conditions(*cond, any_=True)
     return action(547, [s(0, name), s(1, value), i(2, int(recurse)), i(3), i(4, int(append)), i(5, 3), i(6)], cond)
 
 
@@ -99,7 +101,8 @@ def replace(name, pattern, with_, cond=None):
 
 def find(name, pattern, store, cond=None):
     """Variable Search Replace: store the matches of `pattern` in `name` as the array `store`."""
-    return action(598, [s(0, name), s(1, pattern), i(2), i(3), i(4), s(5, store), i(6), s(7)], cond)
+    return action(598, [s(0, name), s(1, pattern), i(2), i(3), i(4), s(5, store), i(6), s(7)], cond,
+                  keep_going=True)
 
 
 def perform(task, par1, result, cond=None):
@@ -211,7 +214,7 @@ def alert_task():
         if_([("%message", REGEX, r"^SETTINGS\s")]),
         replace("%message", r"^SETTINGS\s+", ""),
         set_var("%TcSettings", "%message"),
-        set_var("%TcTopic", "%topic"),
+        set_var("%TcTopic", "%topic", [("%topic", REGEX, r"^\w")]),  # ntfy may not pass the topic
         stop(),
         END_IF(),
         if_([("%message", REGEX, r"^REPLY\s")]),
@@ -232,19 +235,32 @@ def alert_task():
 
 def textback_task():
     """A text starting with "Traincliff" from someone in the Traincliff label: post it to the
-    checker as "ASK <id> <text>" and remember who asked; the answer comes back as a REPLY."""
+    checker as "ASK <id> <sender code> <text>" and remember who asked; the answer comes back as
+    a REPLY. Nothing stops silently once the topic is known: someone not in the label is
+    noted on ntfy (without the number), and a failed post gets a "sorry" text back."""
     return [
         stop([("%SMSRB", NOT_REGEX, TRAINCLIFF)]),
         *sender(),
+        perform("Label numbers", "Women Textcliff", "%women"),
+        perform("Label numbers", "Women Textcliff Receive Only", "%womenro"),
+        set_var("%womenall", "%women,%womenro"),
         perform("Label numbers", "Traincliff", "%trainlist"),
-        stop([("%trainlist", NOT_MATCH, "*%from*")]),
-        stop([("%TcTopic", REGEX, "^%")]),  # no settings from the checker yet, so no topic
+        # No topic yet: the phone can't reach the checker, so say so.
+        if_([("%TcTopic", NOT_REGEX, r"^\w")]),
+        *reply_sms("Traincliff is not set up on this phone yet (no ntfy topic).",
+                   [("%trainlist", MATCH, "*%from*")]),
+        stop(),
+        END_IF(),
+        if_([("%trainlist", NOT_MATCH, "*%from*")]),
+        http_post("https://ntfy.sh/%TcTopic", "NOTE %TIMEMS sender not in the Traincliff label"),
+        stop(),
+        END_IF(),
         set_var("%rid", "%TIMEMS"),
-        set_var("%TcPending", ";", [("%TcPending", REGEX, "^.{2000}")]),
+        set_var("%TcPending", ";", [("%TcPending", NOT_REGEX, ";"), ("%TcPending", REGEX, "^.{2000}")], any_=True),
         set_var("%TcPending", "%rid=%from;", append=True),
         # A random code per number ("u1734..."), so the checker can tell a follow-up
         # ("Traincliff next" again gives later trains) without the number leaving the phone.
-        set_var("%TcSenders", ";", [("%TcSenders", REGEX, "^.{3000}")]),
+        set_var("%TcSenders", ";", [("%TcSenders", NOT_REGEX, ";"), ("%TcSenders", REGEX, "^.{3000}")], any_=True),
         find("%TcSenders", r"u\d+(?==\Q%from\E;)", "%sidm"),
         set_var("%sid", "%sidm1"),
         if_([("%sid", NOT_REGEX, r"^u\d+$")]),
@@ -252,7 +268,17 @@ def textback_task():
         set_var("%TcSenders", "%sid=%from;", append=True),
         END_IF(),
         http_post("https://ntfy.sh/%TcTopic", "ASK %rid %sid %SMSRB"),
+        *reply_sms("Traincliff: sorry, the train service couldn't be reached (%http_response_code). "
+                   "Please try again in a few minutes.",
+                   [("%http_response_code", NOT_REGEX, "^2")]),
     ]
+
+
+def reply_sms(body, cond=None):
+    """Text `body` back to the sender: Women from Sim 2, everyone else from Sim 1."""
+    cond = cond or []
+    return [sms("%from", body, WOMEN_SIM, [("%from", REGEX, PHONE), ("%womenall", MATCH, "*%from*"), *cond]),
+            sms("%from", body, MEN_SIM, [("%from", REGEX, PHONE), ("%womenall", NOT_MATCH, "*%from*"), *cond])]
 
 
 # ------------------------------------------------------------------ project
