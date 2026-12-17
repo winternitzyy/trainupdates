@@ -115,3 +115,23 @@ class TrainAlertTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+import train_alerts  # noqa: E402
+
+
+class TicketAdviceTests(unittest.TestCase):
+    def test_ticket_advice_is_left_out(self):
+        status = {"name": "c2c", "ok": False, "summary": "Severe Delays",
+                  "reasons": ["Signal failure at Upminster. Tickets are being accepted on London Underground "
+                              "and London Buses. Disruption expected until 18:00."]}
+        self.assertEqual(train_alerts.format_problem(status),
+                         "c2c: Severe Delays. Signal failure at Upminster. Disruption expected until 18:00.")
+
+    def test_other_wordings(self):
+        for advice in ("Ticket acceptance is in place with Greater Anglia.",
+                       "Customers can use their tickets on London Underground.",
+                       "Your ticket will be valid on Greater Anglia services.",
+                       "London Buses are accepting c2c tickets."):
+            self.assertEqual(train_alerts.drop_ticket_advice("Trains are delayed. " + advice),
+                             "Trains are delayed.")

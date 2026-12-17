@@ -150,13 +150,13 @@ class WatchBoardsTests(unittest.TestCase):
     def test_alert_when_nobody_has_reported_it(self):
         messages, state = self.watch({}, {"c2c": good()}, self.CANCELLED)
         self.assertEqual(messages, [
-            "c2c: 1 train cancelled. This is most likely a temporary issue as c2c haven't reported the "
-            "disruption. This is currently displayed on the departure boards: WCF to BKG: 08:20 cancelled. Text back \"Traincliff\" for updates."])
+            "c2c: 1 train cancelled. This is most likely a temporary issue or a developing disruption as "
+            "c2c haven't reported it yet. This is currently displayed on the departure boards: WCF to BKG: 08:20 cancelled. Text back \"Traincliff\" for updates."])
         self.assertTrue(state["c2c"]["alert"])
 
     def test_suffragette_names_tfl(self):
         messages, _ = self.watch({}, {"suffragette": good("Suffragette")}, self.CANCELLED)
-        self.assertIn("as TfL haven't reported", messages[0])
+        self.assertIn("as TfL haven't reported it yet", messages[0])
 
     def test_no_board_alert_when_officially_disrupted(self):
         disrupted = {"name": "c2c", "ok": False, "summary": "Severe Delays", "reasons": []}

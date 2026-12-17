@@ -202,9 +202,23 @@ def build_messages(previous, current, now=None):
     return messages
 
 
+# Ticket advice ("Tickets are being accepted on London Underground...") isn't texted.
+TICKET_ADVICE = re.compile(r"ticket acceptance|\btickets?\b.{0,80}\b(accepted|valid)\b|"
+                           r"\baccept\w*\b.{0,40}\btickets?\b|\b(use|travel)\b.{0,30}\btickets?\b", re.I)
+
+
+def drop_ticket_advice(reason):
+    """`reason` without its sentences about which tickets are accepted where."""
+    if reason.startswith("http"):
+        return reason
+    kept = [x for x in re.split(r"(?<=[.!?])\s+", reason) if not TICKET_ADVICE.search(x)]
+    return " ".join(kept).strip()
+
+
 def shown_reasons(status):
-    """National Rail's explanation if we have one, otherwise TfL's reason, as sentences."""
-    reasons = status.get("nr_reasons") or status["reasons"]
+    """National Rail's explanation if we have one, otherwise TfL's reason, as sentences,
+    without ticket advice."""
+    reasons = [r for r in map(drop_ticket_advice, status.get("nr_reasons") or status["reasons"]) if r]
     return [r if r.endswith((".", "!", "?")) or r.startswith("http") else r + "." for r in reasons]
 
 
@@ -570,8 +584,8 @@ def format_board_alert(status, line_id, found):
         counts.append(count_text(len(found["cancelled"]), "cancelled"))
     if found["late"]:
         counts.append(count_text(found["late"], "delayed"))
-    return (f"{status['name']}: {' and '.join(counts)}. This is most likely a temporary issue as "
-            f"{ANNOUNCER.get(line_id, line_id)} haven't reported the disruption. " + BOARDS_INTRO + found["text"])
+    return (f"{status['name']}: {' and '.join(counts)}. This is most likely a temporary issue or a "
+            f"developing disruption as {ANNOUNCER.get(line_id, line_id)} haven't reported it yet. " + BOARDS_INTRO + found["text"])
 
 
 def watch_boards(state, current, now=None):
