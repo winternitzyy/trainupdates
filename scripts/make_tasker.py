@@ -13,6 +13,7 @@ checker sends to the phone as "SETTINGS {...}"; the phone keeps the last copy in
 %TcSettings, and the defaults below are used until the first copy arrives.
 """
 
+import copy
 import os
 import xml.etree.ElementTree as ET
 
@@ -290,12 +291,23 @@ def task(tid, name, actions):
     sub(t, "id", str(tid))
     sub(t, "nme", name)
     sub(t, "pri", "100")
+    run_both(t)
     for n, a in enumerate(actions):
         # Tasker's importer wants sr first (sr="act0" ve="7"), as in its own exports.
         ve = a.attrib.pop("ve", "7")
         a.attrib.pop("sr", None)
         a.attrib.update({"sr": f"act{n}", "ve": ve})
         t.append(a)
+    return t
+
+
+def run_both(t):
+    """Collision handling "Run Both Together": two answers (or alerts) arriving at once each
+    get handled, instead of Tasker dropping the second while the first is still running."""
+    if t.find("rty") is None:
+        rty = el("rty", "2")
+        pri = t.find("pri")
+        t.insert(list(t).index(pri) + 1 if pri is not None else len(t), rty)
     return t
 
 
@@ -378,8 +390,8 @@ def main():
     sub(project, "tids", "901,906,907,909")
     tc.append(ntfy_profile)
     tc.append(sms_profile(913, "Traincliff text-back", 909))
-    tc.append(keep["901"])
-    tc.append(keep["906"])
+    tc.append(run_both(copy.deepcopy(keep["901"])))
+    tc.append(run_both(copy.deepcopy(keep["906"])))
     tc.append(task(907, "Traincliff alert", alert_task()))
     tc.append(task(909, "Traincliff text-back", textback_task()))
     with open(TRAINCLIFF_ONLY, "wb") as f:
