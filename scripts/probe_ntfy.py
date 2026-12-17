@@ -16,5 +16,9 @@ messages = textback.poll(topic, since, os.environ.get("NTFY_SERVER") or "https:/
                          os.environ.get("NTFY_TOKEN"))
 print(f"{len(messages)} messages in the last {since}")
 for m in messages:
-    text = re.sub(r"\+?\d{10,}", "<NUM>", m.get("message") or "")
+    text = m.get("message") or ""
+    sid = re.match(r"ASK \d+ (u\d+)", text)
+    text = re.sub(r"\+?\d{10,}", "<NUM>", text)
+    if sid:  # a short tag per sender code, to tell senders apart without showing the code
+        text = f"[sender {hash(sid.group(1)) % 997}] " + text
     print(f"{datetime.fromtimestamp(m.get('time') or 0):%H:%M:%S}Z  {text[:90]!r}")
