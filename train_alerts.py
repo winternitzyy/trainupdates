@@ -52,7 +52,6 @@ Environment variables:
   SHABBAT_MARGIN_MINUTES  Extra minutes added before and after (default 5).
 """
 
-import difflib
 import json
 import re
 import os
@@ -176,44 +175,7 @@ def strip_line_name(reason, line):
     return reason
 
 
-UPDATE_MINUTES = 30  # at least this long between "Update:" texts for a line
-# Status parts that come and go during a long disruption; on their own they're not worth a text.
-MINOR_PARTS = {"minor delays", "reduced service", "good service"}
-NEW_WORDS = 3  # a sentence needs this many words not texted before to be news
-
-
-# Words that say nothing new about a disruption on their own.
-COMMON_WORDS = set("""the and for from with that this are will may being have been there their than then
-until after before between due line lines service services train trains running rest some all any
-monday tuesday wednesday thursday friday saturday sunday january february march april june july
-august september october november december""".split())
-
-
-def _words(text):
-    """Letters only, so a changed date or time doesn't make a sentence look new."""
-    return " ".join(re.findall(r"[a-z]+", text.lower()))
-
-
-def _content_words(text):
-    return {w for w in _words(text).split() if len(w) > 3 and w not in COMMON_WORDS}
-
-
-def _parts(summary):
-    return {p.strip().lower() for p in summary.split(",")}
-
-
-def has_new_info(texted, status):
-    """True if `status` says something not yet texted during this disruption: a new part
-    in its summary (e.g. "Part Suspended") or a sentence with NEW_WORDS words not texted
-    before. Dropped sentences, rewording and changed dates or times don't count."""
-    if _parts(status["summary"]) - set(texted["parts"]) - MINOR_PARTS:
-        return True
-    told = set(texted["words"])
-    return any(len(_content_words(x) - told) >= NEW_WORDS for x in _sentences(all_reasons(status)))
-
-
-def _sentences(reasons):
-    return [x for r in reasons for x in re.split(r"(?<=[.!?])\s+", r) if _words(x)]
+FOR_UPDATES = "Text Traincliff for updates."
 
 
 def all_reasons(status):
@@ -221,48 +183,22 @@ def all_reasons(status):
     return list(status["reasons"]) + list(status.get("nr_reasons") or [])
 
 
-def texted_now(status, now, before=None):
-    """What has been texted about a disruption, adding `status` to `before`."""
-    before = before or {"parts": [], "words": []}
-    return {"parts": sorted(set(before["parts"]) | _parts(status["summary"])),
-            "words": sorted(set(before["words"]) | {w for r in all_reasons(status) for w in _content_words(r)}),
-            "at": now.isoformat()}
-
-
 def build_messages(previous, current, now=None):
-    """Return SMS texts for lines whose status changed since the last run. Each disrupted
-    line keeps "texted", what has been texted about the disruption so far, so "Update:"
-    texts are only for new information, and at most one every UPDATE_MINUTES."""
-    now = now or datetime.now(UK)
+    """Return SMS texts for lines whose status changed since the last run: one text when a
+    disruption starts (people text Traincliff for updates after that) and one when the line is
+    back to Good Service. Nothing while it stays disrupted; the morning text covers that."""
     messages = []
     for line_id, status in current.items():
         if line_id.startswith("_"):
             continue
         before = previous.get(line_id)
-        if before is None:
-            # On the first run, only report a line that already has problems.
-            if not status["ok"]:
-                messages.append(format_problem(status))
-                status["texted"] = texted_now(status, now)
-            continue
         if status["ok"]:
-            if not before["ok"]:
+            if before is not None and not before["ok"]:
                 messages.append(f"{status['name']}: back to Good Service."
                                 + (" " + status["live"] if status.get("live") else ""))
-        elif before["ok"]:
-            messages.append(format_problem(status))
-            status["texted"] = texted_now(status, now)
-        else:
-            # The line was already disrupted: only text new information about it.
-            last = before.get("texted")
-            if not last or "words" not in last:  # state from before "texted" was kept
-                last = {**texted_now(before, now), "at": None}
-            due = not last.get("at") or now - datetime.fromisoformat(last["at"]) >= timedelta(minutes=UPDATE_MINUTES)
-            if due and has_new_info(last, status):
-                messages.append("Update: " + format_problem(status))
-                status["texted"] = texted_now(status, now, last)
-            else:
-                status["texted"] = last
+        elif before is None or before["ok"]:
+            # Starts now (or on the first run, a line that already has problems).
+            messages.append(format_problem(status) + " " + FOR_UPDATES)
     return messages
 
 
@@ -345,13 +281,15 @@ def morning_due(now, last_sent, at):
 
 
 def send_morning(state, dry_run):
-    """Each morning, one text for lines that are still disrupted (they only text on changes)."""
+    """Each morning, one text for lines that are still disrupted (a disruption is only texted
+    when it starts and when it ends)."""
     current = {k: v for k, v in state.items() if not k.startswith("_")}
     disrupted = {k: dict(v) for k, v in current.items() if not v.get("ok", True)}
     if not disrupted:
         return
     add_live_trains(disrupted)
-    send_all(["Morning update: " + " ".join(format_still_disrupted(s) for s in disrupted.values())], dry_run)
+    send_all(["Morning update: " + " ".join(format_still_disrupted(s) for s in disrupted.values())
+              + " " + FOR_UPDATES], dry_run)
 
 
 def coming_weekend(now):
@@ -657,10 +595,8 @@ def watch_boards(state, current, now=None):
             continue  # boards unreadable: keep what we had
         if found["alert"]:
             reported = set(was.get("cancelled", []))
-            if not was.get("alert"):
-                messages.append(format_board_alert(status, line_id, found))
-            elif set(found["cancelled"]) - reported:
-                messages.append("Update: " + format_board_alert(status, line_id, found))
+            if not was.get("alert"):  # one text per board alert; no updates after it
+                messages.append(format_board_alert(status, line_id, found) + " " + FOR_UPDATES)
             state[line_id] = {"alert": True, "cancelled": sorted(reported | set(found["cancelled"])),
                               "clear_since": None, "trains": trains_seen}
         elif was.get("alert"):

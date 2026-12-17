@@ -122,7 +122,7 @@ class IntegrationTests(unittest.TestCase):
         train_alerts.add_nr_explanations(current, datetime(2026, 10, 16, 13, 20, tzinfo=UK))
         msgs = train_alerts.build_messages({}, current)
         self.assertEqual(msgs, ["c2c: Special Service. Disruption to services from Barking to Grays via "
-                                "Rainham (Essex) expected until 15:00."])
+                                "Rainham (Essex) expected until 15:00. Text Traincliff for updates."])
 
     def test_explanation_does_not_count_as_a_change(self):
         tfl = {"name": "c2c", "ok": False, "summary": "Special Service", "reasons": ["link"], "since": None}

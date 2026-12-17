@@ -35,7 +35,7 @@ class TrainAlertTests(unittest.TestCase):
 
     def test_first_run_with_disruption_alerts(self):
         msgs = build_messages({}, parse_statuses(DELAYED))
-        self.assertEqual(msgs, ["c2c: Severe Delays. Signal failure at Upminster."])
+        self.assertEqual(msgs, ["c2c: Severe Delays. Signal failure at Upminster. Text Traincliff for updates."])
 
     def test_disruption_starts(self):
         msgs = build_messages(parse_statuses(GOOD), parse_statuses(DELAYED))
@@ -50,11 +50,11 @@ class TrainAlertTests(unittest.TestCase):
         msgs = build_messages(parse_statuses(DELAYED), parse_statuses(GOOD))
         self.assertEqual(msgs, ["c2c: back to Good Service."])
 
-    def test_severity_change_alerts_again(self):
+    def test_no_update_text_when_it_gets_worse(self):
         worse = [tfl_line("c2c", "c2c", 1, "Suspended", "C2C: No service."),
                  tfl_line("suffragette", "Suffragette", 10, "Good Service")]
         msgs = build_messages(parse_statuses(DELAYED), parse_statuses(worse))
-        self.assertEqual(msgs, ["Update: c2c: Suspended. No service."])
+        self.assertEqual(msgs, [])  # only the start and the end of a disruption are texted
 
     def test_quiet_hours(self):
         at = lambda h, m: datetime(2026, 1, 1, h, m)

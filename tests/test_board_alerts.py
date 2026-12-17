@@ -151,7 +151,7 @@ class WatchBoardsTests(unittest.TestCase):
         messages, state = self.watch({}, {"c2c": good()}, self.CANCELLED)
         self.assertEqual(messages, [
             "c2c: 1 train cancelled. This is most likely a temporary issue as c2c haven't reported the "
-            "disruption. This is currently displayed on the departure boards: WCF to BKG: 08:20 cancelled."])
+            "disruption. This is currently displayed on the departure boards: WCF to BKG: 08:20 cancelled. Text Traincliff for updates."])
         self.assertTrue(state["c2c"]["alert"])
 
     def test_suffragette_names_tfl(self):
@@ -164,13 +164,13 @@ class WatchBoardsTests(unittest.TestCase):
         self.assertEqual(messages, [])
         self.assertEqual(state["c2c"], {"trains": {}})  # what the boards showed is kept
 
-    def test_no_repeat_until_a_new_cancellation(self):
+    def test_no_update_texts_for_more_cancellations(self):
         state = {"c2c": {"alert": True, "cancelled": ["WCF 08:20"], "clear_since": None}}
         messages, _ = self.watch(state, {"c2c": good()}, self.CANCELLED)
         self.assertEqual(messages, [])
         more = dict(self.CANCELLED, cancelled=["WCF 08:20", "WCF 08:35"])
         messages, _ = self.watch(state, {"c2c": good()}, more)
-        self.assertTrue(messages[0].startswith("Update: c2c: 2 trains cancelled."))
+        self.assertEqual(messages, [])  # people text Traincliff for updates
 
     def test_no_text_when_the_boards_clear(self):
         state = {"c2c": {"alert": True, "cancelled": ["WCF 08:20"], "clear_since": None}}
