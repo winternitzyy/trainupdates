@@ -810,7 +810,26 @@ def send_phone(body, dry_run):
 def status_reply(lines):
     current = add_live_trains(basildon_line_only(add_nr_explanations(
         apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {}))), every_line=True)
-    return " ".join(format_problem(v) for v in current.values())  # the full details
+    return "\n".join(status_lines(v) for v in current.values())  # the full details
+
+
+def with_name(reply):
+    """"Traincliff: " before an answer; the status answer starts on the next line."""
+    return "Traincliff:" + ("\n" if reply.startswith(("c2c:", "Suffragette:")) else " ") + reply
+
+
+def status_lines(status):
+    """A line's status for the text-back answer, each direction's trains on its own line:
+        c2c: Good Service.
+        WCF to BKG: 11:22 on time, 11:38 on time, 11:52 on time.
+        BKG to WCF: 11:33 on time, 11:48 on time, 12:03 on time."""
+    head = f"{status['name']}: {status['summary']}."
+    if shown_reasons(status):
+        head += " " + " ".join(shown_reasons(status))
+    live = (status.get("live") or "").replace(BOARDS_INTRO, "").strip()
+    # "WCF to BKG: ... BKG to WCF: ..." -> one line per direction
+    boards = [b.strip() for b in re.split(r"\s(?=[A-Z]{3} to [A-Z]{3}:)", live) if b.strip()]
+    return "\n".join([head] + boards)
 
 
 FOLLOW_UP_MINUTES = 20
@@ -941,7 +960,7 @@ def answer_requests(state, lines, dry_run, now=None, answer=True):
             reply = "Sorry, the train information couldn't be read just now. Please try again in a few minutes."
         log_request(sender, text, reply, now)
         try:
-            send_phone(f"REPLY {request_id} " + plain_text("Traincliff: " + reply), dry_run)
+            send_phone(f"REPLY {request_id} " + plain_text(with_name(reply)), dry_run)
         except (urllib.error.URLError, OSError) as e:
             print(f"Reply {request_id} not sent: {e}", file=sys.stderr, flush=True)
 
@@ -996,8 +1015,8 @@ def main():
         memory = {}
         for ask in [a.strip() for a in os.environ["TEST_ASK"].split("|") if a.strip()]:
             print(f"Text: {ask}", flush=True)
-            print("Text-back reply: " + plain_text("Traincliff: " + reply_to(ask, lines, memory=memory,
-                                                                             sender="u0")), flush=True)
+            print("Text-back reply: " + plain_text(with_name(reply_to(ask, lines, memory=memory,
+                                                                             sender="u0"))), flush=True)
         return 0
 
     if os.environ.get("TEST_SMS") == "1":

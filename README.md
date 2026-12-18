@@ -112,6 +112,17 @@ Optional pause by text: add profiles **Event → Phone → Received Text** (Send
 Anyone in the phone's **Traincliff** contact label can text the phone and get an answer within about 20 seconds:
 
 - `Traincliff` or `Traincliff status` – the status of c2c and the Suffragette line, with the next trains on all 4 legs.
+
+  ```
+  Traincliff:
+  c2c: Good Service.
+  WCF to BKG: 11:22 on time, 11:38 on time, 11:52 on time.
+  BKG to WCF: 11:33 on time, 11:48 on time, 12:03 on time.
+  Suffragette: Good Service.
+  STO to BKG: 11:23 on time, 11:37 on time, 11:52 on time.
+  BKG to STO: 11:24 on time, 11:42 on time, 11:55 on time.
+  ```
+
 - `Traincliff WCF to STO` – the next 2 full journeys on the Basildon line (just 1 with "next"), with the change at Barking (any change of 1 minute or more, which TfL's own planner won't give; under 4 minutes is marked; with a 1-minute change, the train before that makes the same connection with more time is given too), platforms and platforms for trains up to about a day ahead and live delays for trains in the next 2 hours (from the departure boards). Journeys on the long trains via Rainham or Ockendon are only given when no direct train goes via Basildon, and are marked "via Ockendon". A journey with a change on the way to or from Barking (e.g. a fast train that doesn't stop at Barking, then a stopping one) is given when it gets there sooner than the direct trains. If there is no direct train at all (e.g. engineering works), journeys with a replacement bus (marked BUS) or an extra change are given.
 - Stations, a time and a day can be in any order, with other words ignored: `Traincliff next` (just the next train, both ways: before 14:00 towards South Tottenham first, from 14:00 towards Westcliff first), `Traincliff next WCF` (the next train from Westcliff to South Tottenham), `Traincliff from STO` / `Traincliff to STO`, `Traincliff to STO`, `Traincliff barking` (Barking both ways), `Traincliff 2pm`, `Traincliff 14:00 tomorrow`, `Traincliff STO sunday 10am`, `Traincliff 21/12 8.15`, `Traincliff first train friday`, `Traincliff next week Tuesday` / `next tuesday` (Tuesday next week), `Traincliff in the morning`, `Traincliff tonight`, `Traincliff in 30 min`. A time that has passed today means tomorrow. A day with no time means 06:00. "stop" is read as STO, since phones autocorrect it.
 - Asking the same again within 20 minutes (or texting `Traincliff more` / `later`) gives the journeys after the ones just sent, and `Traincliff earlier` gives the ones just before. For this the phone gives each number a random code (`u` and digits), which is the only thing about the sender that goes through ntfy.
