@@ -408,8 +408,11 @@ def _short_status(status):
 
 
 def describe_journey(journey, live=None):
-    """"21:22-22:28 (1h 06m): 21:22 Plat.2 +3m > BKG 21:57 ~ 22:09 Plat.7 OT > STO 22:28" (the from
-    station is at the start of the answer, so it isn't repeated).
+    """One line for the journey, then one line per train (the from station is at the start of
+    the answer, so it isn't repeated):
+        21:22-22:28 (1h 06m)
+        21:22 Plat.2 +3m > BKG 21:57
+        22:09 Plat.7 OT > STO 22:28
     Short, for a text: station codes, the change at Barking as arrive/leave times, and how
     trains are running as OT (on time), +3m, late or CANC. `live` maps a leg's
     (station code, departure "HH:MM") to its platform and how it is running on the boards."""
@@ -418,7 +421,7 @@ def describe_journey(journey, live=None):
     for n, leg in enumerate(legs):
         dep = leg.get("departurePoint")
         when = _hm(leg.get("departureTime"))
-        text += when if n == 0 else f" ~ {when}"  # the from station is already at the start
+        text += when if n == 0 else f"\n{when}"  # each train on its own line
         if n > 0 and _code(dep) == "BKG" and journey.get("change") is not None \
                 and journey["change"] < QUICK_CHANGE:
             text += f" ({journey['change']}m)"
@@ -434,7 +437,7 @@ def describe_journey(journey, live=None):
         arr = leg.get("arrivalPoint")
         text += f" > {_code(arr) or _name(arr)} {_hm(leg.get('arrivalTime'))}"
     return (f"{_hm(journey.get('startDateTime'))}-{_hm(journey.get('arrivalDateTime'))} "
-            f"({_duration(journey.get('duration'))}): {text}")
+            f"({_duration(journey.get('duration'))})\n{text}")
 
 
 def _day(start, now):
@@ -462,8 +465,8 @@ def journey_reply(frm, to, when, data, live=None, count=JOURNEYS, now=None):
         day = _day(_dt(j.get("startDateTime")), now)
         label = f"{day} " if day != first_day and day else ""
         number = f"{n}) " if len(journeys) > 1 else ""
-        parts.append(f"{number}{label}{describe_journey(j, live)}.")
-    return f"{head}: " + " ".join(parts)
+        parts.append(f"{number}{label}{describe_journey(j, live)}")
+    return f"{head}:\n" + "\n".join(parts)
 
 
 def _duration(minutes):

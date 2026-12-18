@@ -763,7 +763,7 @@ def reply_to(text, lines, now=None, memory=None, sender=None):
         if sender:
             memory[sender] = {"text": asked, "pairs": [list(p) for p in pairs],
                               "after": after, "first": first, "at": now.isoformat()}
-        return " ".join(replies)
+        return "\n\n".join(replies)  # a blank line between the two directions
     if request[0] == "help":
         return textback.HELP
     return "Sorry, I didn't understand that. " + textback.HELP

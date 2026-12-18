@@ -82,7 +82,7 @@ class BasildonFirstTests(unittest.TestCase):
         bus["legs"] = [leg("WCF", "BKG", "06:13", "06:40"), leg("WCF", "BKG", "06:45", "07:30", "replacement-bus")]
         found = textback.find_journeys("WCF", "BKG", NOW, lambda f, t, w: {"journeys": [bus]})
         self.assertEqual(len(found), 1)
-        self.assertIn(" ~ 06:45 BUS > BKG 07:30", textback.describe_journey(found[0]))
+        self.assertIn("\n06:45 BUS > BKG 07:30", textback.describe_journey(found[0]))
 
     def test_long_train_beats_bus(self):
         bus = journey("06:13", [])
@@ -95,7 +95,7 @@ class BasildonFirstTests(unittest.TestCase):
         data = {"journeys": [journey("21:10", OCKENDON)]}
         found = textback.find_journeys("WCF", "STO", NOW, lambda f, t, w: data)
         self.assertEqual(len(found), 1)
-        self.assertIn("21:10-21:10 (1h 10m): 21:10 via Ockendon > BKG", textback.describe_journey(found[0]))
+        self.assertIn("21:10-21:10 (1h 10m)\n21:10 via Ockendon > BKG", textback.describe_journey(found[0]))
 
 
 def single(frm, to, dep, arr, mode="national-rail", stops=None):
@@ -142,9 +142,9 @@ class PlanTests(unittest.TestCase):
         # 21:22 gets to Barking 21:57 and makes the 21:58: a 1 minute change.
         self.assertEqual([(p["startDateTime"][11:16], p["change"]) for p in plans],
                          [("21:22", 1), ("21:52", 2), ("22:08", 3)])
-        self.assertIn("BKG 21:57 ~ 21:58 (1m)", textback.describe_journey(plans[0]))
+        self.assertIn("BKG 21:57\n21:58 (1m)", textback.describe_journey(plans[0]))
         # The 21:38 also makes the 22:29 but leaves earlier, so it's left out.
-        self.assertIn("BKG 22:27 ~ 22:29 (2m)", textback.describe_journey(plans[1]))
+        self.assertIn("BKG 22:27\n22:29 (2m)", textback.describe_journey(plans[1]))
         self.assertEqual(plans[0]["duration"], 55)
         self.assertIn("(55m)", textback.describe_journey(plans[0]))
 
@@ -240,9 +240,9 @@ class JourneyTests(unittest.TestCase):
         ]}
         live = textback.live_legs(JOURNEYS["journeys"], NOW, lambda frm, to, when: board)
         self.assertEqual(textback.journey_reply("WCF", "STO", NOW, JOURNEYS, live, now=NOW),
-                         "WCF>STO: "
-                         "1) 21:22-22:28 (1h 06m): 21:22 Plat.2 +3m > BKG 21:57 ~ 22:09 Plat.7 OT > STO 22:28. "
-                         "2) 21:38-22:48 (1h 10m): 21:38 Plat.1 OT > BKG 22:16 ~ 22:29 Plat.7 CANC > STO 22:48.")
+                         "WCF>STO:\n"
+                         "1) 21:22-22:28 (1h 06m)\n21:22 Plat.2 +3m > BKG 21:57\n22:09 Plat.7 OT > STO 22:28\n"
+                         "2) 21:38-22:48 (1h 10m)\n21:38 Plat.1 OT > BKG 22:16\n22:29 Plat.7 CANC > STO 22:48")
 
     def test_reply_without_boards(self):
         def broken(frm, to, when):
@@ -250,7 +250,7 @@ class JourneyTests(unittest.TestCase):
         live = textback.live_legs(JOURNEYS["journeys"], NOW, broken)
         self.assertEqual(live, {})
         self.assertTrue(textback.journey_reply("WCF", "STO", NOW, JOURNEYS, live, now=NOW).startswith(
-            "WCF>STO: 1) 21:22-22:28 (1h 06m): 21:22 > BKG 21:57 ~ 22:09 > STO 22:28."))
+            "WCF>STO:\n1) 21:22-22:28 (1h 06m)\n21:22 > BKG 21:57\n22:09 > STO 22:28\n"))
 
     def test_tomorrow_gets_platform_but_no_running(self):
         board = {"trainServices": [{"std": "2026-12-14T21:22:00", "etd": "2026-12-14T21:30:00", "platform": "2"}]}
@@ -269,7 +269,7 @@ class JourneyTests(unittest.TestCase):
                   ("UPM", "BKG"): [{"std": "2026-12-14T22:13:00", "platform": "4"}]}
         live = textback.live_legs([j], NOW, lambda f, t, w: {"trainServices": boards[(f, t)]})
         self.assertEqual(textback.describe_journey(j, live),
-                         "21:38-22:21 (43m): 21:38 Plat.1 OT > Upminster 22:07 ~ 22:13 Plat.4 OT > BKG 22:21")
+                         "21:38-22:21 (43m)\n21:38 Plat.1 OT > Upminster 22:07\n22:13 Plat.4 OT > BKG 22:21")
 
     def test_trains_more_than_a_day_away_are_not_looked_up(self):
         calls = []
@@ -388,14 +388,14 @@ class FollowUpTests(unittest.TestCase):
                              {"startDateTime": "2026-12-15T04:26:00", "arrivalDateTime": "2026-12-15T05:59:00",
                               "duration": 93, "legs": []}]}
         reply = textback.journey_reply("WCF", "STO", NOW, late, now=NOW)
-        self.assertTrue(reply.startswith("WCF>STO: 1) 23:50-00:50 (1h 00m)"), reply)
+        self.assertTrue(reply.startswith("WCF>STO:\n1) 23:50-00:50 (1h 00m)"), reply)
         self.assertIn("2) Tue 04:26-05:59 (1h 33m)", reply)
         self.assertTrue(textback.journey_reply("WCF", "STO", NOW, {"journeys": late["journeys"][1:]}, now=NOW)
-                        .startswith("WCF>STO Tue: 04:26-05:59"))
+                        .startswith("WCF>STO Tue:\n04:26-05:59"))
 
     def test_quick_change_and_far_dates(self):
         plans = textback.plan_journeys("WCF", "STO", NOW, fake_tfl)
-        self.assertIn("BKG 21:57 ~ 21:58 (1m) > STO", textback.describe_journey(plans[0]))
+        self.assertIn("BKG 21:57\n21:58 (1m) > STO", textback.describe_journey(plans[0]))
         self.assertEqual(textback._day(NOW + timedelta(days=8), NOW), "Tue 22/12")
 
 
