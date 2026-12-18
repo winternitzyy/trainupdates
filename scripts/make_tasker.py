@@ -391,7 +391,9 @@ def main():
     tc.append(ntfy_profile)
     tc.append(sms_profile(913, "Traincliff text-back", 909))
     tc.append(run_both(copy.deepcopy(keep["901"])))
-    tc.append(run_both(copy.deepcopy(keep["906"])))
+    # Traincliff send keeps Tasker's default (a second run while one is sending is dropped), so
+    # an alert that reaches the phone twice is only texted once.
+    tc.append(keep["906"])
     tc.append(task(907, "Traincliff alert", alert_task()))
     tc.append(task(909, "Traincliff text-back", textback_task()))
     with open(TRAINCLIFF_ONLY, "wb") as f:
