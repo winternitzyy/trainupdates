@@ -52,6 +52,26 @@ class MorningTests(unittest.TestCase):
         self.assertTrue(text.endswith("Text back \"Traincliff\" for the current status and more details."))
         self.assertNotIn("live", state["c2c"])
 
+    def test_no_text_for_a_disruption_already_texted_this_morning(self):
+        now = datetime(2026, 12, 18, 6, 30, tzinfo=UK)
+        state = {"suffragette": {"name": "Suffragette", "ok": False, "summary": "Reduced Service",
+                                 "reasons": [], "alerted": "2026-12-18T05:45:00+00:00"}}
+        with mock.patch.object(train_alerts, "send_all") as send:
+            train_alerts.send_morning(state, dry_run=True, now=now)
+        send.assert_not_called()
+        state["suffragette"]["alerted"] = "2026-12-17T16:00:00+00:00"  # started yesterday
+        with mock.patch.object(train_alerts, "send_all") as send:
+            train_alerts.send_morning(state, dry_run=True, now=now)
+        send.assert_called_once()
+
+    def test_alerted_time_is_kept_while_disrupted(self):
+        bad = {"name": "c2c", "ok": False, "summary": "Minor disruption", "reasons": []}
+        first = {"c2c": dict(bad)}
+        train_alerts.build_messages({"c2c": dict(bad, ok=True)}, first, datetime(2026, 12, 17, 16, 0, tzinfo=UK))
+        later = {"c2c": dict(bad)}
+        train_alerts.build_messages(first, later, datetime(2026, 12, 18, 6, 0, tzinfo=UK))
+        self.assertEqual(later["c2c"]["alerted"], "2026-12-17T16:00:00+00:00")
+
     def test_no_text_when_all_good(self):
         with mock.patch.object(train_alerts, "send_all") as send:
             train_alerts.send_morning({"c2c": GOOD}, dry_run=True)

@@ -199,7 +199,9 @@ def all_reasons(status):
 def build_messages(previous, current, now=None):
     """Return SMS texts for lines whose status changed since the last run: one text when a
     disruption starts (people text Traincliff for updates after that) and one when the line is
-    back to Good Service. Nothing while it stays disrupted; the morning text covers that."""
+    back to Good Service. Nothing while it stays disrupted; the morning text covers that.
+    A disrupted line keeps "alerted", when its start was texted."""
+    now = now or datetime.now(UK)
     messages = []
     for line_id, status in current.items():
         if line_id.startswith("_"):
@@ -211,6 +213,9 @@ def build_messages(previous, current, now=None):
         elif before is None or before["ok"]:
             # Starts now (or on the first run, a line that already has problems).
             messages.append(short_problem(status))
+            status["alerted"] = now.isoformat()
+        elif before.get("alerted"):
+            status["alerted"] = before["alerted"]
     return messages
 
 
@@ -306,11 +311,13 @@ def morning_due(now, last_sent, at):
     return start <= now < start + timedelta(hours=1)
 
 
-def send_morning(state, dry_run):
+def send_morning(state, dry_run, now=None):
     """Each morning, one text for lines that are still disrupted (a disruption is only texted
-    when it starts and when it ends)."""
+    when it starts and when it ends). Not for one whose start was already texted this morning."""
+    now = now or datetime.now(UK)
     current = {k: v for k, v in state.items() if not k.startswith("_")}
-    disrupted = {k: dict(v) for k, v in current.items() if not v.get("ok", True)}
+    disrupted = {k: dict(v) for k, v in current.items() if not v.get("ok", True)
+                 and not (v.get("alerted") and datetime.fromisoformat(v["alerted"]).date() == now.date())}
     if not disrupted:
         return
     send_all(["Morning update: " + " ".join(short_problem(s, since=True)[:-len(" - " + FOR_UPDATES)] + "."

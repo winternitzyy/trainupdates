@@ -78,7 +78,7 @@ Traincliff Alerts: c2c: back to Good Service.
 
 ### Morning update and brief all-clears
 
-While a line stays disrupted nothing else is texted, so at 06:30 each day it sends one "Morning update:" text for any line still disrupted, with the live trains (`MORNING_REMINDER`, "" to turn off). A disrupted line has to read Good Service for 5 minutes before "back to Good Service" is sent, so a source briefly not loading doesn't send a false all-clear.
+While a line stays disrupted nothing else is texted, so at 06:30 each day it sends one "Morning update:" text for any line still disrupted, with the live trains (`MORNING_REMINDER`, "" to turn off). A disrupted line has to read Good Service for 5 minutes before "back to Good Service" is sent, so a source briefly not loading doesn't send a false all-clear. A disruption whose start was already texted that morning (e.g. a notice TfL puts up at 05:45) gets no morning text.
 
 ## Sending texts from a phone (ntfy + Tasker)
 
