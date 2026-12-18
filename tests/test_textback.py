@@ -416,3 +416,17 @@ class SettingsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RequestLogTests(unittest.TestCase):
+    def test_log_line_has_no_number_or_sender_code(self):
+        import io
+        from contextlib import redirect_stdout
+        import train_alerts
+        out = io.StringIO()
+        with redirect_stdout(out):
+            train_alerts.log_request("u1734000111222", "Traincliff call 07838123456", "Sorry, I didn't understand that.")
+        line = out.getvalue()
+        self.assertIn("not understood", line)
+        self.assertNotIn("07838123456", line)
+        self.assertNotIn("u1734000111222", line)

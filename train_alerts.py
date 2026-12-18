@@ -52,6 +52,7 @@ Environment variables:
   SHABBAT_MARGIN_MINUTES  Extra minutes added before and after (default 5).
 """
 
+import hashlib
 import json
 import re
 import os
@@ -890,6 +891,23 @@ def reply_to(text, lines, now=None, memory=None, sender=None):
     return "Sorry, I didn't understand that. " + textback.HELP
 
 
+def log_request(sender, text, reply, now=None):
+    """One line in the checker's log per text-back question, for the weekly review of how people
+    use it: a short tag per sender (not the number or the phone's code), what they texted
+    (long numbers masked), how it was read, and the start of the answer."""
+    now = now or datetime.now(UK)
+    tag = hashlib.sha256((sender or "?").encode()).hexdigest()[:4]
+    try:
+        kind = textback.parse(text, now)[0]
+    except Exception:
+        kind = "?"
+    if reply.startswith("Sorry"):
+        kind = "sorry" if "couldn't be read" in reply else "not understood"
+    asked = re.sub(r"\d{7,}", "<NUM>", " ".join(text.split()))[:160]
+    first = " ".join(reply.split())[:80]
+    print(f"Text-back log: [{tag}] {asked!r} -> {kind}, {len(reply)} chars: {first!r}", flush=True)
+
+
 def answer_requests(state, lines, dry_run, now=None, answer=True):
     """Reply to the "ASK" messages the phone has posted since the last look. With answer=False
     (e.g. over Shabbat) they are only marked as seen. Never raises."""
@@ -909,6 +927,9 @@ def answer_requests(state, lines, dry_run, now=None, answer=True):
     for sender, last in list(memory.items()):
         if now - datetime.fromisoformat(last["at"]) > timedelta(hours=2):
             del memory[sender]
+    for m in messages:
+        if (m.get("message") or "").startswith("NOTE "):
+            print("Text-back log: someone not in the Traincliff label texted Traincliff.", flush=True)
     for request_id, sender, text in textback.requests_in(messages, now):
         if not answer:
             print(f"Request {request_id} not answered (Shabbat).", flush=True)
@@ -918,6 +939,7 @@ def answer_requests(state, lines, dry_run, now=None, answer=True):
         except Exception as e:
             print(f"Request {request_id} failed: {e}", file=sys.stderr, flush=True)
             reply = "Sorry, the train information couldn't be read just now. Please try again in a few minutes."
+        log_request(sender, text, reply, now)
         try:
             send_phone(f"REPLY {request_id} " + plain_text("Traincliff: " + reply), dry_run)
         except (urllib.error.URLError, OSError) as e:
