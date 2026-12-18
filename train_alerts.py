@@ -175,7 +175,20 @@ def strip_line_name(reason, line):
     return reason
 
 
-FOR_UPDATES = 'Text back "Traincliff" for updates.'
+FOR_UPDATES = 'Text back "Traincliff" for the current status and more details.'
+
+
+def short_problem(status, since=False):
+    """The alert text: the status and, for c2c, c2c's own one-line headline; the details are
+    in the text-back reply, e.g. c2c: Minor disruption. Cancellations to services on all routes -
+    Text back ... / Suffragette: Minor Delays - Text back ..."""
+    text = f"{status['name']}: {status['summary']}"
+    if since and status.get("since"):
+        text += f" since {datetime.fromisoformat(status['since']).astimezone(UK):%a %H:%M}"
+    titles = [t.rstrip(".") for t in status.get("titles") or []]
+    if titles:
+        text += ". " + ". ".join(titles)
+    return f"{text} - {FOR_UPDATES}"
 
 
 def all_reasons(status):
@@ -194,11 +207,10 @@ def build_messages(previous, current, now=None):
         before = previous.get(line_id)
         if status["ok"]:
             if before is not None and not before["ok"]:
-                messages.append(f"{status['name']}: back to Good Service."
-                                + (" " + status["live"] if status.get("live") else ""))
+                messages.append(f"{status['name']}: back to Good Service.")
         elif before is None or before["ok"]:
             # Starts now (or on the first run, a line that already has problems).
-            messages.append(format_problem(status) + " " + FOR_UPDATES)
+            messages.append(short_problem(status))
     return messages
 
 
@@ -301,9 +313,8 @@ def send_morning(state, dry_run):
     disrupted = {k: dict(v) for k, v in current.items() if not v.get("ok", True)}
     if not disrupted:
         return
-    add_live_trains(disrupted)
-    send_all(["Morning update: " + " ".join(format_still_disrupted(s) for s in disrupted.values())
-              + " " + FOR_UPDATES], dry_run)
+    send_all(["Morning update: " + " ".join(short_problem(s, since=True)[:-len(" - " + FOR_UPDATES)] + "."
+                                            for s in disrupted.values()) + " " + FOR_UPDATES], dry_run)
 
 
 def coming_weekend(now):
@@ -688,7 +699,7 @@ def send_phone(body, dry_run):
 def status_reply(lines):
     current = add_live_trains(basildon_line_only(add_nr_explanations(
         apply_c2c_website(fetch_statuses(lines, os.environ.get("TFL_APP_KEY")), {}))), every_line=True)
-    return " ".join(format_problem(v, limit=300) for v in current.values())
+    return " ".join(format_problem(v) for v in current.values())  # the full details
 
 
 FOLLOW_UP_MINUTES = 20

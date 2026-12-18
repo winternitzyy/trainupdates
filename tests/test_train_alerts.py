@@ -35,7 +35,7 @@ class TrainAlertTests(unittest.TestCase):
 
     def test_first_run_with_disruption_alerts(self):
         msgs = build_messages({}, parse_statuses(DELAYED))
-        self.assertEqual(msgs, ["c2c: Severe Delays. Signal failure at Upminster. Text back \"Traincliff\" for updates."])
+        self.assertEqual(msgs, ["c2c: Severe Delays - Text back \"Traincliff\" for the current status and more details."])
 
     def test_disruption_starts(self):
         msgs = build_messages(parse_statuses(GOOD), parse_statuses(DELAYED))

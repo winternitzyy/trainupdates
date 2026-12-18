@@ -120,9 +120,8 @@ class IntegrationTests(unittest.TestCase):
                            "reasons": ["https://www.nationalrail.co.uk/service-disruptions/dagenham-dock-20261016/"],
                            "since": None}}
         train_alerts.add_nr_explanations(current, datetime(2026, 10, 16, 13, 20, tzinfo=UK))
-        msgs = train_alerts.build_messages({}, current)
-        self.assertEqual(msgs, ["c2c: Special Service. Disruption to services from Barking to Grays via "
-                                "Rainham (Essex) expected until 15:00. Text back \"Traincliff\" for updates."])
+        self.assertIn("Disruption to services from Barking to Grays via Rainham (Essex) expected until 15:00.",
+                      train_alerts.format_problem(current["c2c"]))  # in the text-back status
 
     def test_explanation_does_not_count_as_a_change(self):
         tfl = {"name": "c2c", "ok": False, "summary": "Special Service", "reasons": ["link"], "since": None}

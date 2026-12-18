@@ -52,12 +52,12 @@ class LiveTrainTests(unittest.TestCase):
         self.assertEqual(live_trains.describe_board("STO", "BKG", trains),
                          "STO to BKG: 13:52 delayed.")
 
-    def test_live_text_added_when_back_to_good_service(self):
+    def test_back_to_good_service_is_short(self):
         before = {"suffragette": {"name": "Suffragette", "ok": False, "summary": "Severe Delays", "reasons": []}}
         now = {"suffragette": {"name": "Suffragette", "ok": True, "summary": "Good Service", "reasons": [],
                                "live": "BKG to STO: 13:43 on time."}}
         self.assertEqual(build_messages(before, now),
-                         ["Suffragette: back to Good Service. BKG to STO: 13:43 on time."])
+                         ["Suffragette: back to Good Service."])
 
     def test_national_rail_board(self):
         # Shape copied from National Rail's staff board for Westcliff, filtered to Barking.

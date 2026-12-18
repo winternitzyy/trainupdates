@@ -54,14 +54,16 @@ def to_status(data):
         return {"name": "c2c", "ok": True, "summary": "Good Service", "reasons": [], "since": None,
                 "source": "c2c"}
     severe = any(a.get("severity", "severe") == "severe" for a in alerts)
-    reasons = []
+    reasons, titles = [], []
     for a in alerts:
         title = " ".join((a.get("title") or "").split())
         text = alert_text(a.get("content"))
         reasons.append(f"{title}: {text}" if title and text else title or text)
+        if title:
+            titles.append(title)
     groups = data.get("route_groups") or {}
     hit = [r for r in ROUTES if (groups.get(r) or {}).get("badge") in ("minor", "severe")]
     if hit and len(hit) < len(ROUTES):
         reasons.append("Affected: " + ", ".join(f"via {r.capitalize()}" for r in hit) + ".")
     return {"name": "c2c", "ok": False, "summary": "Severe disruption" if severe else "Minor disruption",
-            "reasons": reasons, "since": None, "source": "c2c", "routes": hit}
+            "reasons": reasons, "since": None, "source": "c2c", "routes": hit, "titles": titles}

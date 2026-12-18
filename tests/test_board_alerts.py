@@ -151,7 +151,7 @@ class WatchBoardsTests(unittest.TestCase):
         messages, state = self.watch({}, {"c2c": good()}, self.CANCELLED)
         self.assertEqual(messages, [
             "c2c: 1 train cancelled. This is most likely a temporary issue or a developing disruption as "
-            "c2c haven't reported it yet. This is currently displayed on the departure boards: WCF to BKG: 08:20 cancelled. Text back \"Traincliff\" for updates."])
+            "c2c haven't reported it yet. This is currently displayed on the departure boards: WCF to BKG: 08:20 cancelled. Text back \"Traincliff\" for the current status and more details."])
         self.assertTrue(state["c2c"]["alert"])
 
     def test_suffragette_names_tfl(self):

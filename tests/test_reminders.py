@@ -47,9 +47,9 @@ class MorningTests(unittest.TestCase):
              mock.patch.object(train_alerts, "send_all") as send:
             train_alerts.send_morning(state, dry_run=True)
         text = send.call_args[0][0][0]
-        self.assertTrue(text.startswith("Morning update: c2c: Severe disruption. Lines blocked. Still disrupted."))
+        self.assertTrue(text.startswith("Morning update: c2c: Severe disruption"), text)
         self.assertNotIn("Suffragette", text)
-        self.assertTrue(text.endswith("Text back \"Traincliff\" for updates."))
+        self.assertTrue(text.endswith("Text back \"Traincliff\" for the current status and more details."))
         self.assertNotIn("live", state["c2c"])
 
     def test_no_text_when_all_good(self):
@@ -70,10 +70,16 @@ class OneTextPerDisruptionTests(unittest.TestCase):
         good = {"suffragette": dict(self.SUFF, ok=True)}
         first = train_alerts.build_messages(good, {"suffragette": dict(self.SUFF)}, NOW)
         self.assertEqual(len(first), 1)
-        self.assertTrue(first[0].endswith("Text back \"Traincliff\" for updates."))
+        self.assertEqual(first, ["Suffragette: Minor Delays, Part Closure - Text back \"Traincliff\" for the current status and more details."])
         changed = dict(self.SUFF, summary="Part Suspended", reasons=["Something completely new happened."])
         self.assertEqual(train_alerts.build_messages({"suffragette": dict(self.SUFF)},
                                                      {"suffragette": changed}, NOW + timedelta(hours=1)), [])
+
+    def test_c2c_alert_has_its_headline(self):
+        c2c = {"name": "c2c", "ok": False, "summary": "Minor disruption", "reasons": ["long text"],
+               "titles": ["Cancellations to services on all routes"]}
+        msgs = train_alerts.build_messages({"c2c": dict(c2c, ok=True)}, {"c2c": c2c}, NOW)
+        self.assertEqual(msgs, ["c2c: Minor disruption. Cancellations to services on all routes - Text back \"Traincliff\" for the current status and more details."])
 
     def test_back_to_good_service_is_texted(self):
         msgs = train_alerts.build_messages({"suffragette": dict(self.SUFF)},
