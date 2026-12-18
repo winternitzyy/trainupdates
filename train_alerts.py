@@ -178,6 +178,33 @@ def strip_line_name(reason, line):
 FOR_UPDATES = 'Text back "Traincliff" for the current status and more details.'
 
 
+def _hhmm(digits):
+    return f"{digits[:2]}:{digits[2:]}"
+
+
+def train_changes(status):
+    """For a planned Reduced Service, which trains are affected, from TfL's "the 0548 train
+    from Barking Riverside to Gospel Oak ... will not run" / "will terminate at Upper Holloway":
+    "05:48 and 06:24 trains not running", "23:03 train terminating at Upper Holloway"."""
+    parts = []
+    for sentence in _sentences(all_reasons(status)):
+        times = [_hhmm(t) for t in re.findall(r"\bthe (\d{4}) train\b", sentence, re.I)]
+        if not times:
+            continue
+        trains = " and ".join([", ".join(times[:-1]), times[-1]] if len(times) > 1 else times)
+        noun = "trains" if len(times) > 1 else "train"
+        end = re.search(r"will terminate at ([A-Z][A-Za-z' ]+?)(?: at \d{4}|[.,]|$)", sentence)
+        if re.search(r"will not run|cancelled", sentence, re.I):
+            parts.append(f"{trains} {noun} not running")
+        elif end:
+            parts.append(f"{trains} {noun} terminating at {end.group(1)}")
+    return ", ".join(parts)
+
+
+def _sentences(reasons):
+    return [x for r in reasons for x in re.split(r"(?<=[.!?])\s+", r) if x.strip()]
+
+
 def short_problem(status, since=False):
     """The alert text: the status and, for c2c, c2c's own one-line headline; the details are
     in the text-back reply, e.g. c2c: Minor disruption. Cancellations to services on all routes -
@@ -188,6 +215,8 @@ def short_problem(status, since=False):
     titles = [t.rstrip(".") for t in status.get("titles") or []]
     if titles:
         text += ". " + ". ".join(titles)
+    elif "reduced service" in status["summary"].lower() and train_changes(status):
+        text += ". " + train_changes(status)
     return f"{text} - {FOR_UPDATES}"
 
 

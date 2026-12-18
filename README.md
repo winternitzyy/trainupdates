@@ -76,6 +76,7 @@ A disruption is texted once, when it starts, short: the status and, for c2c, c2c
 ```
 Traincliff Alerts: c2c: Minor disruption. Cancellations to services on all routes - Text back "Traincliff" for the current status and more details.
 Traincliff Alerts: Suffragette: Minor Delays - Text back "Traincliff" for the current status and more details.
+Traincliff Alerts: Suffragette: Reduced Service. 05:48 and 06:24 trains not running - Text back "Traincliff" for the current status and more details.
 Traincliff Alerts: c2c: back to Good Service.
 ```
  Nothing more is texted while it lasts (changes, worse or better, aren't texted) until the line is back to Good Service, which is texted.

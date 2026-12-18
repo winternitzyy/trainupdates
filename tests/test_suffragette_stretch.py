@@ -55,5 +55,30 @@ class StretchTests(unittest.TestCase):
         self.assertEqual(train_alerts.build_messages(previous, current), [])
 
 
+class ReducedServiceTests(unittest.TestCase):
+    def short(self, reason, summary="Reduced Service"):
+        return train_alerts.short_problem(suff(summary, reason)).split(" - Text back")[0]
+
+    def test_trains_not_running(self):
+        self.assertEqual(self.short(
+            "Tuesday 15, Wednesday 16, Thursday 17 and Friday 18 December, the 0548 train from Barking Riverside "
+            "to Gospel Oak and the 0624 train from Gospel Oak to Barking Riverside will not run."),
+            "Suffragette: Reduced Service. 05:48 and 06:24 trains not running")
+
+    def test_train_terminating_early(self):
+        self.assertEqual(self.short(
+            "Monday 7, Tuesday 8, Wednesday 9, Thursday 10 and Friday 11 December, the 2303 train from Barking "
+            "Riverside to Gospel Oak will terminate at Upper Holloway at 2338."),
+            "Suffragette: Reduced Service. 23:03 train terminating at Upper Holloway")
+
+    def test_other_reduced_service_is_status_only(self):
+        self.assertEqual(self.short("Sunday 15 November, between 1315 and 1445, no service between Woodgrange "
+                                    "Park and Barking Riverside."), "Suffragette: Reduced Service")
+
+    def test_other_problems_are_status_only(self):
+        self.assertEqual(self.short("No service due to a signal system failure.", "Suspended"),
+                         "Suffragette: Suspended")
+
+
 if __name__ == "__main__":
     unittest.main()
