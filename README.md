@@ -67,7 +67,7 @@ The alert is texted once, ending `Text back "Traincliff" for the current status 
 
 ### Suffragette: South Tottenham to Barking only
 
-Our Suffragette trains only use South Tottenham to Barking, so a problem TfL places only outside that stretch isn't texted: e.g. "No service between Barking and Barking Riverside" or "between Gospel Oak and Upper Holloway", with Good Service on the rest of the line. A problem naming no section, a section that reaches into the stretch (e.g. "between Barking Riverside and Woodgrange Park"), or delays "on the rest of the line" is texted. Texting back "Traincliff" still shows the full TfL status.
+Our Suffragette trains only use South Tottenham to Barking, so a problem TfL places only outside that stretch isn't texted: e.g. "No service between Barking and Barking Riverside" or "between Gospel Oak and Upper Holloway", with Good Service on the rest of the line. The same goes for a notice that only has trains terminating early after they have passed through the stretch, e.g. "the 2303 train from Barking Riverside to Gospel Oak will terminate at Upper Holloway". A problem naming no section, a section that reaches into the stretch (e.g. "between Barking Riverside and Woodgrange Park"), or delays "on the rest of the line" is texted. Texting back "Traincliff" still shows the full TfL status.
 
 ### One text per disruption
 

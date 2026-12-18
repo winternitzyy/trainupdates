@@ -20,6 +20,8 @@ OFF = [
          "local London Buses services."),
     suff("Part Suspended", "No service between Barking Riverside and Barking due to an operational incident. "
          "GOOD SERVICE on the rest of the line."),
+    suff("Reduced Service", "Monday 7, Tuesday 8, Wednesday 9, Thursday 10 and Friday 11 December, the 2303 train "
+         "from Barking Riverside to Gospel Oak will terminate at Upper Holloway at 2338."),
 ]
 ON = [
     suff("Suspended", "No service due to a signal system failure."),
@@ -33,8 +35,12 @@ ON = [
          "finish of engineering work. Severe Delays on the rest of the line."),
     suff("Part Suspended", "No service between Woodgrange Park and Barking Riverside."),
     suff("Reduced Service", "Tuesday 15 December, the 0548 train from Barking Riverside to Gospel Oak will not run."),
+    suff("Reduced Service", "Monday 7 December, the 2303 train from Barking Riverside to Gospel Oak will terminate "
+         "at Walthamstow Queen's Road."),  # stops before South Tottenham
+    suff("Reduced Service", "Monday 7 December, the 0603 train from Gospel Oak to Barking Riverside will terminate "
+         "at Woodgrange Park."),  # stops before Barking
     suff("Reduced Service, Part Suspended",
-         "Monday 7 December, the 2303 train from Barking Riverside to Gospel Oak will terminate at Upper Holloway.",
+         "Monday 7 December, the 0548 train from Barking Riverside to Gospel Oak will not run.",
          "No service between Barking and Barking Riverside. GOOD SERVICE on the rest of the line."),
 ]
 

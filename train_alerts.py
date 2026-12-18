@@ -533,6 +533,8 @@ def _reason_off_stretch(reason):
     """True if this reason names only sections outside South Tottenham - Barking (and the rest
     of the line isn't delayed). A reason naming no section counts as on our stretch."""
     text = reason.replace("'", "").replace("\u2019", "")
+    if _only_cuts_far_end(text):
+        return True
     sections = SECTION.findall(text)
     if not sections or REST_OF_LINE.search(text):
         return False
@@ -542,6 +544,29 @@ def _reason_off_stretch(reason):
         x, y = sorted((index[a.lower()], index[b.lower()]))
         if max(x, lo) < min(y, hi):  # shares at least one stop-to-stop part of our stretch
             return False
+    return True
+
+
+TERMINATES = re.compile(rf"\bthe \d{{4}} train from ({_STATION_RE}) to ({_STATION_RE}) will terminate at "
+                        rf"({_STATION_RE})\b", re.I)
+
+
+def _only_cuts_far_end(text):
+    """True for a notice that only has trains terminating early beyond our stretch, e.g. "the 2303
+    train from Barking Riverside to Gospel Oak will terminate at Upper Holloway": it still runs
+    South Tottenham - Barking."""
+    found = TERMINATES.findall(text)
+    if not found or re.search(r"will not run|cancelled|no service", text, re.I):
+        return False
+    if len(found) != len(re.findall(r"\bthe \d{4} train\b", text, re.I)):
+        return False  # some other train change too
+    index = {s.lower(): n for n, s in enumerate(SUFFRAGETTE_STATIONS)}
+    lo, hi = OUR_STRETCH
+    for frm, to, end in found:
+        frm, to, end = index[frm.lower()], index[to.lower()], index[end.lower()]
+        westbound = frm > to
+        if (westbound and end > lo) or (not westbound and end < hi):
+            return False  # it stops short before getting through our stretch
     return True
 
 
