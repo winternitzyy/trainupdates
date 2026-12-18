@@ -241,7 +241,7 @@ class JourneyTests(unittest.TestCase):
         live = textback.live_legs(JOURNEYS["journeys"], NOW, lambda frm, to, when: board)
         self.assertEqual(textback.journey_reply("WCF", "STO", NOW, JOURNEYS, live, now=NOW),
                          "WCF>STO:\n"
-                         "1) 21:22-22:28 (1h 06m)\n21:22 Plat.2 +3m > BKG 21:57\n22:09 Plat.7 OT > STO 22:28\n"
+                         "1) 21:22-22:28 (1h 06m)\n21:22 Plat.2 +3m > BKG 21:57\n22:09 Plat.7 OT > STO 22:28\n\n"
                          "2) 21:38-22:48 (1h 10m)\n21:38 Plat.1 OT > BKG 22:16\n22:29 Plat.7 CANC > STO 22:48")
 
     def test_reply_without_boards(self):

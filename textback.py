@@ -466,7 +466,7 @@ def journey_reply(frm, to, when, data, live=None, count=JOURNEYS, now=None):
         label = f"{day} " if day != first_day and day else ""
         number = f"{n}) " if len(journeys) > 1 else ""
         parts.append(f"{number}{label}{describe_journey(j, live)}")
-    return f"{head}:\n" + "\n".join(parts)
+    return f"{head}:\n" + "\n\n".join(parts)  # a blank line between journeys
 
 
 def _duration(minutes):

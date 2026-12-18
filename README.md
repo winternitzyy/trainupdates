@@ -107,9 +107,12 @@ Anyone in the phone's **Traincliff** contact label can text the phone and get an
   07:29 Plat.1 > Basildon 07:42
   07:48 Plat.1 > BKG 08:08
   08:09 (1m) Plat.8 > STO 08:28
+
+  2) 07:38-08:44 (1h 06m)
+  ...
   ```
 
-  Station codes; a change is the arrival at the end of one line and the next train's time at the start of the next; Plat. = platform; OT = on time, +3m = 3 minutes late, late = late with no estimate, CANC = cancelled; "(2m)" after a time at Barking = a quick change. Both directions are separated by a blank line. No date for today; "Tue" for another day this week, "Tue 22/12" further ahead.
+  Station codes; a change is the arrival at the end of one line and the next train's time at the start of the next; Plat. = platform; OT = on time, +3m = 3 minutes late, late = late with no estimate, CANC = cancelled; "(2m)" after a time at Barking = a quick change. Journeys, and the two directions, are separated by a blank line. No date for today; "Tue" for another day this week, "Tue 22/12" further ahead.
 - `Traincliff help` – the list of commands.
 
 How it works: the Tasker task *Traincliff text-back* posts `ASK <id> <text>` to the ntfy topic. Only the id goes to ntfy; the sender's number stays on the phone. The checker reads the topic every 10 seconds and posts `REPLY <id> <answer>`, and Tasker texts the answer back to the number that asked (Sim 2 for people in the Women label, otherwise Sim 1). Requests older than 10 minutes, and requests on Shabbat and Yom Tov, are not answered.
