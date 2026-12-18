@@ -1,0 +1,59 @@
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import train_alerts  # noqa: E402
+
+
+def suff(summary, *reasons):
+    return {"name": "Suffragette", "ok": False, "summary": summary, "reasons": list(reasons)}
+
+
+# Real TfL texts from the alerts sent since October.
+OFF = [
+    suff("Part Suspended", "No service between Barking and Barking Riverside while we fix a points failure at "
+         "Barking. GOOD SERVICE on the rest of the line."),
+    suff("Part Suspended", "No service between Gospel Oak and Upper Holloway while we fix a points failure at "
+         "Gospel Oak. London Underground are accepting tickets via any reasonable route."),
+    suff("Part Closure", "Sunday 18 October, no service between Barking and Barking Riverside, please use "
+         "local London Buses services."),
+    suff("Part Suspended", "No service between Barking Riverside and Barking due to an operational incident. "
+         "GOOD SERVICE on the rest of the line."),
+]
+ON = [
+    suff("Suspended", "No service due to a signal system failure."),
+    suff("Part Suspended, Severe Delays", "No service between South Tottenham and Gospel Oak and SEVERE DELAYS "
+         "on the rest of the line while we fix a points failure at South Tottenham."),
+    suff("Minor Delays, Part Suspended", "No service between Barking Riverside and Woodgrange Park, and MINOR "
+         "DELAYS on the rest of the line due to an operational incident."),
+    suff("Part Suspended", "No service between South Tottenham and Barking Riverside due to an operational "
+         "incident. GOOD SERVICE on the rest of the line."),
+    suff("Part Suspended, Severe Delays", "No service between Barking Riverside and Barking due to a late "
+         "finish of engineering work. Severe Delays on the rest of the line."),
+    suff("Part Suspended", "No service between Woodgrange Park and Barking Riverside."),
+    suff("Reduced Service", "Tuesday 15 December, the 0548 train from Barking Riverside to Gospel Oak will not run."),
+    suff("Reduced Service, Part Suspended",
+         "Monday 7 December, the 2303 train from Barking Riverside to Gospel Oak will terminate at Upper Holloway.",
+         "No service between Barking and Barking Riverside. GOOD SERVICE on the rest of the line."),
+]
+
+
+class StretchTests(unittest.TestCase):
+    def test_problems_away_from_our_stretch(self):
+        for status in OFF:
+            self.assertTrue(train_alerts.suffragette_off_stretch(status), status["reasons"])
+
+    def test_problems_on_our_stretch(self):
+        for status in ON:
+            self.assertFalse(train_alerts.suffragette_off_stretch(status), status["reasons"])
+
+    def test_off_stretch_is_not_texted(self):
+        current = train_alerts.our_stretch_only({"suffragette": dict(OFF[0])})
+        self.assertTrue(current["suffragette"]["ok"])
+        previous = {"suffragette": {"name": "Suffragette", "ok": True, "summary": "Good Service", "reasons": []}}
+        self.assertEqual(train_alerts.build_messages(previous, current), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

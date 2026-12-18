@@ -65,6 +65,10 @@ Only last-minute cancellations count: a train seen running that is cancelled in 
 
 The alert is texted once, ending `Text back "Traincliff" for the current status and more details.`; further cancellations don't send more texts. There is no text when the boards clear up; after 15 minutes with no problems, the next problem is a new alert. If the disruption is then announced officially, the normal alerts take over. **Actions → Send test SMS → Board check** shows what the board alert would say right now.
 
+### Suffragette: South Tottenham to Barking only
+
+Our Suffragette trains only use South Tottenham to Barking, so a problem TfL places only outside that stretch isn't texted: e.g. "No service between Barking and Barking Riverside" or "between Gospel Oak and Upper Holloway", with Good Service on the rest of the line. A problem naming no section, a section that reaches into the stretch (e.g. "between Barking Riverside and Woodgrange Park"), or delays "on the rest of the line" is texted. Texting back "Traincliff" still shows the full TfL status.
+
 ### One text per disruption
 
 A disruption is texted once, when it starts, short: the status and, for c2c, c2c's own headline. The details and live trains are in the text-back reply.

@@ -489,6 +489,54 @@ def basildon_line_only(current):
     return current
 
 
+# The Suffragette line in order; our trains only use South Tottenham to Barking.
+SUFFRAGETTE_STATIONS = ["Gospel Oak", "Upper Holloway", "Crouch Hill", "Harringay Green Lanes",
+                        "South Tottenham", "Blackhorse Road", "Walthamstow Queens Road",
+                        "Leyton Midland Road", "Leytonstone High Road", "Wanstead Park",
+                        "Woodgrange Park", "Barking", "Barking Riverside"]
+OUR_STRETCH = (SUFFRAGETTE_STATIONS.index("South Tottenham"), SUFFRAGETTE_STATIONS.index("Barking"))
+_STATION_RE = "|".join(re.escape(s) for s in sorted(SUFFRAGETTE_STATIONS, key=len, reverse=True))
+SECTION = re.compile(rf"between ({_STATION_RE}) and ({_STATION_RE})\b", re.I)
+REST_OF_LINE = re.compile(r"(delays|reduced service)[a-z ]{0,30} on (the )?rest of (the )?line", re.I)
+
+
+def _reason_off_stretch(reason):
+    """True if this reason names only sections outside South Tottenham - Barking (and the rest
+    of the line isn't delayed). A reason naming no section counts as on our stretch."""
+    text = reason.replace("'", "").replace("\u2019", "")
+    sections = SECTION.findall(text)
+    if not sections or REST_OF_LINE.search(text):
+        return False
+    lo, hi = OUR_STRETCH
+    index = {s.lower(): n for n, s in enumerate(SUFFRAGETTE_STATIONS)}
+    for a, b in sections:
+        x, y = sorted((index[a.lower()], index[b.lower()]))
+        if max(x, lo) < min(y, hi):  # shares at least one stop-to-stop part of our stretch
+            return False
+    return True
+
+
+def suffragette_off_stretch(status):
+    """True if a Suffragette problem doesn't touch South Tottenham - Barking, e.g. only
+    "No service between Barking and Barking Riverside" or "between Gospel Oak and Upper Holloway"."""
+    if status.get("ok", True):
+        return False
+    reasons = all_reasons(status)
+    return bool(reasons) and all(_reason_off_stretch(r) for r in reasons)
+
+
+def our_stretch_only(current):
+    """Treat a Suffragette problem away from South Tottenham - Barking as Good Service for the
+    alerts. (The text-back status still shows it.)"""
+    status = current.get("suffragette")
+    if status and suffragette_off_stretch(status):
+        print(f"Suffragette: not between STO and BKG, not texted: {' '.join(all_reasons(status))[:200]}",
+              flush=True)
+        current["suffragette"] = {"name": status.get("name", "Suffragette"), "ok": True,
+                                  "summary": "Good Service", "reasons": [], "since": None}
+    return current
+
+
 def send_ntfy(body, topic, server=None, token=None):
     url = f"{(server or NTFY_SERVER).rstrip('/')}/{urllib.parse.quote(topic)}"
     req = urllib.request.Request(url, data=body.encode("utf-8"), method="POST")
@@ -575,7 +623,8 @@ def check_once(lines, previous, dry_run):
     """Check the lines, text any changes, and return the state to keep."""
     tfl = fetch_statuses(lines, os.environ.get("TFL_APP_KEY"))
     tfl_c2c_bad = "c2c" in tfl and not tfl["c2c"]["ok"]
-    current = hold_recoveries(previous, basildon_line_only(add_nr_explanations(apply_c2c_website(tfl, previous))))
+    current = hold_recoveries(previous, our_stretch_only(basildon_line_only(
+        add_nr_explanations(apply_c2c_website(tfl, previous)))))
     messages = build_messages(previous, current)
     if messages:
         # Only look at the live boards when we are about to send a text.
