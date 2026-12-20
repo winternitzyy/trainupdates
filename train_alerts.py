@@ -281,20 +281,22 @@ def build_messages(previous, current, now=None):
     A disrupted line keeps "alerted", when its start was texted."""
     now = now or datetime.now(UK)
     messages = []
-    # Planned notices already texted, kept until their last day: line id -> {trains, until}.
-    planned = {k: v for k, v in (previous.get("_planned") or {}).items()
-               if v.get("until", "") >= now.date().isoformat()}
-    for line_id, status in list(current.items()):
+    for line_id, status in current.items():
         if line_id.startswith("_"):
             continue
         before = previous.get(line_id)
         notice = planned_notice(status, now.date())
+        # A planned notice already texted, kept on the line until its last day: {trains, until, alerted}.
+        known = (before or {}).get("planned_notice")
+        if known and known.get("until", "") < now.date().isoformat():
+            known = None
+        if known:
+            status["planned_notice"] = known
         if status["ok"]:
             if before is not None and not before["ok"] and not before.get("planned"):
                 messages.append(f"{status['name']}: back to Good Service.")
         elif before is None or before["ok"]:
             # Starts now (or on the first run, a line that already has problems).
-            known = planned.get(line_id)
             if notice and known and known.get("trains") == notice[0]:
                 status["alerted"] = known["alerted"]  # the same planned notice back for another day
             else:
@@ -302,8 +304,8 @@ def build_messages(previous, current, now=None):
                 status["alerted"] = now.isoformat()
             if notice:
                 status["planned"] = True
-                planned[line_id] = {"trains": notice[0], "until": notice[1][-1].isoformat(),
-                                    "alerted": status["alerted"]}
+                status["planned_notice"] = {"trains": notice[0], "until": notice[1][-1].isoformat(),
+                                            "alerted": status["alerted"]}
         else:
             if before.get("alerted"):
                 status["alerted"] = before["alerted"]
@@ -311,9 +313,8 @@ def build_messages(previous, current, now=None):
                 status["planned"] = True
             elif before.get("planned"):
                 # A planned notice turned into some other disruption: text that.
-                messages.append(short_problem(status))
+                messages.append(short_problem(status, today=now.date()))
                 status["alerted"] = now.isoformat()
-    current["_planned"] = planned
     return messages
 
 
