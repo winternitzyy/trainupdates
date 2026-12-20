@@ -80,10 +80,12 @@ A disruption is texted once, when it starts, short: the status and, for c2c, c2c
 ```
 Traincliff Alerts: c2c: Minor disruption. Cancellations to services on all routes - Text back "Traincliff" for the current status and more details.
 Traincliff Alerts: Suffragette: Minor Delays - Text back "Traincliff" for the current status and more details.
-Traincliff Alerts: Suffragette: Reduced Service. 05:48 and 06:24 trains not running - Text back "Traincliff" for the current status and more details.
+Traincliff Alerts: Suffragette: Reduced Service. 05:48 and 06:24 trains not running Tue 15 - Fri 18 Dec - Text back "Traincliff" for the current status and more details.
 Traincliff Alerts: c2c: back to Good Service.
 ```
  Nothing more is texted while it lasts (changes, worse or better, aren't texted) until the line is back to Good Service, which is texted.
+
+A planned Reduced Service that names its trains and days (TfL shows it only around those trains' times each day) is texted once, on the first day, with its days. There is no "back to Good Service" or morning text when it comes and goes on the following days. After its last day it is forgotten, and any other disruption in the meantime is texted as usual.
 
 ### Morning update and brief all-clears
 

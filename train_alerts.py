@@ -61,7 +61,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import c2c_status
@@ -202,11 +202,57 @@ def train_changes(status):
     return ", ".join(parts)
 
 
+MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august",
+          "september", "october", "november", "december"]
+DAY_LIST = re.compile(r"((?:\b\d{1,2}(?:st|nd|rd|th)?\b(?:\s*,\s*|\s+and\s+|\s+to\s+|\s*-\s*|\s+)?)+)"
+                      r"(" + "|".join(MONTHS) + r")\b", re.I)
+
+
+def notice_dates(status, today=None):
+    """The days a planned notice is for, from TfL's "Tuesday 15, Wednesday 16 and Friday 18
+    December, ..." / "15 to 18 December": a sorted list of dates (empty if none are named)."""
+    today = today or datetime.now(UK).date()
+    text = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b", " ", " ".join(all_reasons(status)), flags=re.I)
+    days = set()
+    for nums, month in DAY_LIST.findall(text):
+        m = MONTHS.index(month.lower()) + 1
+        year = today.year + (1 if m < today.month - 6 else -1 if m > today.month + 6 else 0)
+        found = [int(n) for n in re.findall(r"\d{1,2}", nums)]
+        if re.search(r"\d\s*(?:to|-)\s*\d", nums) and len(found) == 2:
+            found = list(range(found[0], found[1] + 1))
+        for d in found:
+            try:
+                days.add(date(year, m, d))
+            except ValueError:
+                pass
+    return sorted(days)
+
+
+def planned_notice(status, today=None):
+    """A planned Reduced Service that names its trains and days, e.g. the 05:48 and 06:24 not
+    running Tue 15 - Fri 18 Dec. TfL only shows such a notice around the trains' times each day,
+    so it is texted once, with its days, and not as a new disruption every morning.
+    Returns (trains, dates) or None."""
+    if status.get("ok", True) or "reduced service" not in status["summary"].lower():
+        return None
+    trains, dates = train_changes(status), notice_dates(status, today)
+    return (trains, dates) if trains and dates else None
+
+
+def describe_dates(dates):
+    """Tue 15 - Fri 18 Dec / Tue 15 Dec / Mon 29 Dec - Fri 2 Jan."""
+    first, last = dates[0], dates[-1]
+    if first == last:
+        return f"{first:%a} {first.day} {first:%b}"
+    start = f"{first:%a} {first.day}" + ("" if first.month == last.month else f" {first:%b}")
+    return f"{start} - {last:%a} {last.day} {last:%b}"
+
+
 def _sentences(reasons):
     return [x for r in reasons for x in re.split(r"(?<=[.!?])\s+", r) if x.strip()]
 
 
-def short_problem(status, since=False):
+def short_problem(status, since=False, today=None):
     """The alert text: the status and, for c2c, c2c's own one-line headline; the details are
     in the text-back reply, e.g. c2c: Minor disruption. Cancellations to services on all routes -
     Text back ... / Suffragette: Minor Delays - Text back ..."""
@@ -218,6 +264,8 @@ def short_problem(status, since=False):
         text += ". " + ". ".join(titles)
     elif "reduced service" in status["summary"].lower() and train_changes(status):
         text += ". " + train_changes(status)
+        if planned_notice(status, today):
+            text += " " + describe_dates(planned_notice(status, today)[1])
     return f"{text} - {FOR_UPDATES}"
 
 
@@ -233,19 +281,39 @@ def build_messages(previous, current, now=None):
     A disrupted line keeps "alerted", when its start was texted."""
     now = now or datetime.now(UK)
     messages = []
-    for line_id, status in current.items():
+    # Planned notices already texted, kept until their last day: line id -> {trains, until}.
+    planned = {k: v for k, v in (previous.get("_planned") or {}).items()
+               if v.get("until", "") >= now.date().isoformat()}
+    for line_id, status in list(current.items()):
         if line_id.startswith("_"):
             continue
         before = previous.get(line_id)
+        notice = planned_notice(status, now.date())
         if status["ok"]:
-            if before is not None and not before["ok"]:
+            if before is not None and not before["ok"] and not before.get("planned"):
                 messages.append(f"{status['name']}: back to Good Service.")
         elif before is None or before["ok"]:
             # Starts now (or on the first run, a line that already has problems).
-            messages.append(short_problem(status))
-            status["alerted"] = now.isoformat()
-        elif before.get("alerted"):
-            status["alerted"] = before["alerted"]
+            known = planned.get(line_id)
+            if notice and known and known.get("trains") == notice[0]:
+                status["alerted"] = known["alerted"]  # the same planned notice back for another day
+            else:
+                messages.append(short_problem(status, today=now.date()))
+                status["alerted"] = now.isoformat()
+            if notice:
+                status["planned"] = True
+                planned[line_id] = {"trains": notice[0], "until": notice[1][-1].isoformat(),
+                                    "alerted": status["alerted"]}
+        else:
+            if before.get("alerted"):
+                status["alerted"] = before["alerted"]
+            if before.get("planned") and notice:
+                status["planned"] = True
+            elif before.get("planned"):
+                # A planned notice turned into some other disruption: text that.
+                messages.append(short_problem(status))
+                status["alerted"] = now.isoformat()
+    current["_planned"] = planned
     return messages
 
 
@@ -346,7 +414,7 @@ def send_morning(state, dry_run, now=None):
     when it starts and when it ends). Not for one whose start was already texted this morning."""
     now = now or datetime.now(UK)
     current = {k: v for k, v in state.items() if not k.startswith("_")}
-    disrupted = {k: dict(v) for k, v in current.items() if not v.get("ok", True)
+    disrupted = {k: dict(v) for k, v in current.items() if not v.get("ok", True) and not v.get("planned")
                  and not (v.get("alerted") and datetime.fromisoformat(v["alerted"]).date() == now.date())}
     if not disrupted:
         return
