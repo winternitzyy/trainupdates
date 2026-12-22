@@ -1,8 +1,9 @@
 name: Train alerts
 
 # One run checks the lines every minute for about 5.5 hours, then starts the
-# next run itself, so checking never stops. The schedule below is only a
-# backup that restarts the chain if a run ever fails.
+# next run itself, so checking never stops. Each run books the next one 10 minutes
+# in, so the chain carries on even if GitHub loses the runner. The schedule below is
+# only a last backup.
 on:
   schedule:
     - cron: "17 */2 * * *"
@@ -29,6 +30,16 @@ jobs:
 
       - name: Run tests
         run: python -m unittest discover -s tests
+
+      # Books the next run 10 minutes in. It waits in the queue (one run at a time, see
+      # concurrency) and starts as soon as this one ends for any reason, even if GitHub loses
+      # this runner, when no later step runs. A run that fails in its first 10 minutes books
+      # nothing, so a broken change can't start runs over and over.
+      - name: Queue the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          nohup sh -c 'sleep 600 && gh workflow run train-alerts.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" && echo "Next run queued"' > queue_next.log 2>&1 &
 
       # Restores the statuses saved by the last run so you are not texted twice about the same problem.
       - name: Restore last known status
@@ -73,8 +84,17 @@ jobs:
             git push origin "HEAD:$GITHUB_REF_NAME"
           fi
 
+      # Only if the queued run is missing (e.g. booking it failed).
       - name: Start the next run
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run train-alerts.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+        run: |
+          cat queue_next.log 2>/dev/null || true
+          waiting=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/train-alerts.yml/runs?per_page=20" \
+            -q '[.workflow_runs[] | select(.status=="queued" or .status=="pending" or .status=="waiting" or .status=="requested")] | length')
+          if [ "$waiting" = "0" ]; then
+            gh workflow run train-alerts.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+          else
+            echo "Next run already queued"
+          fi
