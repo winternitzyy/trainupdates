@@ -89,10 +89,11 @@ def action(code, args, cond=None, keep_going=False):
 
 # ------------------------------------------------------------------ actions
 
-def set_var(name, value, cond=None, recurse=False, append=False, any_=False):
+def set_var(name, value, cond=None, recurse=False, append=False, any_=False, maths=False):
     if cond and any_:
         cond = conditions(*cond, any_=True)
-    return action(547, [s(0, name), s(1, value), i(2, int(recurse)), i(3), i(4, int(append)), i(5, 3), i(6)], cond)
+    return action(547, [s(0, name), s(1, value), i(2, int(recurse)), i(3, int(maths)), i(4, int(append)), i(5, 3),
+                        i(6)], cond)
 
 
 def replace(name, pattern, with_, cond=None):
@@ -207,11 +208,58 @@ def women_task():
     ]
 
 
+ADMIN_LABEL = "Traincliff Admin"
+
+
+def admin_texts(body):
+    """Text `body` to everyone in the Traincliff Admin label: Women from Sim 2, everyone else
+    from Sim 1."""
+    return [perform("Label numbers", ADMIN_LABEL, "%admins"),
+            perform("Label numbers", "Women Textcliff", "%women"),
+            perform("Label numbers", "Women Textcliff Receive Only", "%womenro"),
+            set_var("%womenall", "%women,%womenro"),
+            set_var("%sendto", "%admins"), split("%sendto"), dedupe("%sendto"),
+            for_each("%num", "%sendto()"),
+            sms("%num", body, WOMEN_SIM, [("%num", REGEX, PHONE), ("%womenall", MATCH, "*%num*")]),
+            sms("%num", body, MEN_SIM, [("%num", REGEX, PHONE), ("%womenall", NOT_MATCH, "*%num*")]),
+            END_FOR()]
+
+
+def heartbeat_steps():
+    """PING <time>: the checker is running (remember the time; if it had stopped, say it's back).
+    CHECK <time>: held back by ntfy; if no PING came after <time>, the checker has stopped."""
+    return [
+        if_([("%message", REGEX, r"^PING\s")]),
+        find("%message", r"(?<=^PING )\d+", "%pingt"),
+        set_var("%TcPingAt", "%pingt1", [("%pingt1", REGEX, r"^\d+$")]),
+        if_([("%TcDown", REGEX, r"^1$")]),
+        *admin_texts("Traincliff: the train checker is running again."),
+        set_var("%TcDown", "0"),
+        END_IF(),
+        stop(),
+        END_IF(),
+        if_([("%message", REGEX, r"^CHECK\s")]),
+        find("%message", r"(?<=^CHECK )\d+", "%since"),
+        stop([("%TcDown", REGEX, r"^1$")]),
+        set_var("%late", "1"),
+        set_var("%late", "%since1 - %TcPingAt", [("%TcPingAt", REGEX, r"^\d+$"), ("%since1", REGEX, r"^\d+$")],
+                maths=True),
+        if_([("%late", REGEX, r"^\d")]),
+        set_var("%TcDown", "1"),
+        *admin_texts("Traincliff: the train checker has stopped (no signal for 50 minutes). It should restart "
+                     "by itself; you'll get a text when it's running again."),
+        END_IF(),
+        stop(),
+        END_IF(),
+    ]
+
+
 def alert_task():
     """Everything the checker sends through ntfy: requests (ignored), settings, text-back
     replies, and Traincliff alerts for everyone in the Traincliff label."""
     return [
         stop([("%message", REGEX, r"^ASK\s")]),  # the phone's own requests, echoed back by ntfy
+        *heartbeat_steps(),
         if_([("%message", REGEX, r"^SETTINGS\s")]),
         replace("%message", r"^SETTINGS\s+", ""),
         set_var("%TcSettings", "%message"),

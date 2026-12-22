@@ -661,10 +661,12 @@ def our_stretch_only(current):
     return current
 
 
-def send_ntfy(body, topic, server=None, token=None):
+def send_ntfy(body, topic, server=None, token=None, headers=None):
     url = f"{(server or NTFY_SERVER).rstrip('/')}/{urllib.parse.quote(topic)}"
     req = urllib.request.Request(url, data=body.encode("utf-8"), method="POST")
     req.add_header("User-Agent", USER_AGENT)
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
     if token:
         req.add_header("Authorization", f"Bearer {token}")
     with open_url(req) as resp:
@@ -1035,6 +1037,107 @@ def answer_requests(state, lines, dry_run, now=None, answer=True):
 
 
 
+# Alerts pause at night only once the last trains have gone on all four boards (WCF and BKG
+# on c2c, STO and BKG on the Suffragette line), until the end of QUIET_HOURS.
+LAST_TRAIN_BEFORE = (4, 30)  # trains before this time still count as tonight's
+NIGHT_PAUSE_BY = (2, 0)      # if the boards can't be read, pause from this time anyway
+
+
+def last_trains_gone(now, read=None):
+    """True once every board reads with no train left tonight. False if a board can't be read."""
+    read = read or (lambda line: live_trains.read_boards(line, now, os.environ.get("TFL_APP_KEY"), count=None))
+    cutoff = now.replace(hour=LAST_TRAIN_BEFORE[0], minute=LAST_TRAIN_BEFORE[1], second=0, microsecond=0)
+    for line in ("c2c", "suffragette"):
+        for _board, trains in read(line):
+            if trains is None:
+                return False
+            if any(scheduled < cutoff for scheduled, _delay in trains):
+                return False
+    return True
+
+
+def night_paused(state, now, read=None):
+    """In QUIET_HOURS: whether alerts are paused yet. They pause once the last trains have gone
+    (or from NIGHT_PAUSE_BY if the boards can't be read), and stay paused until the morning."""
+    today = now.date().isoformat()
+    if state.get("_night_off") == today:
+        return True
+    late = (now.hour, now.minute) >= NIGHT_PAUSE_BY
+    try:
+        gone = late or last_trains_gone(now, read)
+    except Exception as e:
+        print(f"Night pause: boards not read: {e}", flush=True)
+        gone = False
+    if gone:
+        state["_night_off"] = today
+        print("Last trains gone" + (" (or boards not read)" if late else "") + ", alerts paused until the morning.",
+              flush=True)
+    return gone
+
+
+# The phone texts the "Traincliff Admin" label if the checker stops: every PING_MINUTES it posts
+# "PING <time>" to ntfy, and a "CHECK <time>" that ntfy holds back and delivers CHECK_MINUTES
+# later. When a CHECK arrives and no PING has come since its time, the checker has stopped.
+# No CHECK is delivered over Shabbat / Yom Tov or at night (NO_DOWN_TEXT); one is booked for
+# just after instead.
+PING_MINUTES = 15
+CHECK_MINUTES = 50
+NO_DOWN_TEXT = ("00:00", "06:30")
+
+
+def down_text_blocked(when, rest_at=None):
+    rest_at = rest_at or (lambda t: shabbat.in_rest_period(t))
+    start, end = (datetime.strptime(t, "%H:%M").time() for t in NO_DOWN_TEXT)
+    return bool(rest_at(when)) or start <= when.astimezone(UK).time() < end
+
+
+def heartbeat_checks(now, rest_at=None):
+    """[(deliver_at, since)] CHECKs to book now: the regular one, or, if that would arrive in a
+    blocked time, one for 60 minutes after that time ends, asking for a PING 5 minutes after it."""
+    deliver = now + timedelta(minutes=CHECK_MINUTES)
+    if not down_text_blocked(deliver, rest_at):
+        return [(deliver, now)]
+    end = deliver
+    for _ in range(3 * 24 * 12):  # find the end of the blocked time, in 5-minute steps, up to 3 days
+        if not down_text_blocked(end, rest_at):
+            break
+        end += timedelta(minutes=5)
+    end = end.replace(second=0, microsecond=0)
+    return [(end + timedelta(minutes=60), end + timedelta(minutes=5))]
+
+
+def heartbeat(state, now, dry_run, rest=None, send=None):
+    """Every PING_MINUTES: PING (not over Shabbat / Yom Tov) and book a CHECK. Never raises."""
+    last = state.get("_ping")
+    if last and now - datetime.fromisoformat(last) < timedelta(minutes=PING_MINUTES):
+        return
+    topic = os.environ.get("NTFY_TOPIC")
+    if not topic:
+        return
+    send = send or (lambda body, headers: send_ntfy(body, topic, os.environ.get("NTFY_SERVER"),
+                                                   os.environ.get("NTFY_TOKEN"), headers))
+    quiet = {"X-Priority": "1", "X-Tags": "heartbeat"}
+    try:
+        if not rest:
+            body = f"PING {int(now.timestamp())}"
+            print(f"Heartbeat: {body}", flush=True) if dry_run else send(body, quiet)
+        booked = state.get("_checks_booked") or []
+        for deliver, since in heartbeat_checks(now):
+            key = int(deliver.timestamp())
+            if key in booked:
+                continue
+            body = f"CHECK {int(since.timestamp())}"
+            if dry_run:
+                print(f"Heartbeat: {body} at {deliver.astimezone(UK):%a %H:%M}", flush=True)
+            else:
+                send(body, {**quiet, "X-At": str(key)})
+            booked = (booked + [key])[-20:]
+        state["_checks_booked"] = booked
+        state["_ping"] = now.isoformat()
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        print(f"Heartbeat not sent, will retry: {e}", file=sys.stderr, flush=True)
+
+
 def main():
     lines = [l.strip() for l in os.environ.get("TRAIN_LINES", "c2c,suffragette").split(",") if l.strip()]
     state_file = os.environ.get("STATE_FILE", "state.json")
@@ -1110,12 +1213,13 @@ def main():
                 push_settings(state, dry_run, now)
             except (urllib.error.URLError, OSError) as e:
                 print(f"Tasker settings not sent, will retry: {e}", file=sys.stderr, flush=True)
+        heartbeat(state, now, dry_run, rest)
         if rest:
             print(f"{rest}, not checking.", flush=True)
             if state.get("_after_shabbat") != rest:
                 state["_after_shabbat"] = rest
                 save_state(state_file, state)
-        elif in_quiet_hours(quiet, now):
+        elif in_quiet_hours(quiet, now) and night_paused(state, now):
             print("Quiet hours, not checking.", flush=True)
         else:
             try:
