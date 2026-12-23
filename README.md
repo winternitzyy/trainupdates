@@ -120,11 +120,15 @@ Anyone in the phone's **Traincliff** contact label can text the phone and get an
   ```
   Traincliff:
   c2c: Good Service.
-  WCF to BKG: 11:22 on time, 11:38 on time, 11:52 on time.
-  BKG to WCF: 11:33 on time, 11:48 on time, 12:03 on time.
+  WCF to BKG:
+  11:22 on time, 11:38 on time, 11:52 on time.
+  BKG to WCF:
+  11:33 on time, 11:48 on time, 12:03 on time.
   Suffragette: Good Service.
-  STO to BKG: 11:23 on time, 11:37 on time, 11:52 on time.
-  BKG to STO: 11:24 on time, 11:42 on time, 11:55 on time.
+  STO to BKG:
+  11:23 on time, 11:37 on time, 11:52 on time.
+  BKG to STO:
+  11:24 on time, 11:42 on time, 11:55 on time.
   ```
 
 - `Traincliff WCF to STO` – the next 2 full journeys on the Basildon line (just 1 with "next"), with the change at Barking (any change of 1 minute or more, which TfL's own planner won't give; under 4 minutes is marked; with a 1-minute change, the train before that makes the same connection with more time is given too), platforms and platforms for trains up to about a day ahead and live delays for trains in the next 2 hours (from the departure boards). Journeys on the long trains via Rainham or Ockendon are only given when no direct train goes via Basildon, and are marked "via Ockendon". A journey with a change on the way to or from Barking (e.g. a fast train that doesn't stop at Barking, then a stopping one) is given when it gets there sooner than the direct trains. If there is no direct train at all (e.g. engineering works), journeys with a replacement bus (marked BUS) or an extra change are given.

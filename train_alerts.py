@@ -892,14 +892,18 @@ def with_name(reply):
 def status_lines(status):
     """A line's status for the text-back answer, each direction's trains on its own line:
         c2c: Good Service.
-        WCF to BKG: 11:22 on time, 11:38 on time, 11:52 on time.
-        BKG to WCF: 11:33 on time, 11:48 on time, 12:03 on time."""
+        WCF to BKG:
+        11:22 on time, 11:38 on time, 11:52 on time.
+        BKG to WCF:
+        11:33 on time, 11:48 on time, 12:03 on time."""
     head = f"{status['name']}: {status['summary']}."
     if shown_reasons(status):
         head += " " + " ".join(shown_reasons(status))
     live = (status.get("live") or "").replace(BOARDS_INTRO, "").strip()
     # "WCF to BKG: ... BKG to WCF: ..." -> one line per direction
     boards = [b.strip() for b in re.split(r"\s(?=[A-Z]{3} to [A-Z]{3}:)", live) if b.strip()]
+    # "WCF to BKG:" on its own line, the trains on the next
+    boards = [re.sub(r"^([A-Z]{3} to [A-Z]{3}:)\s*", "\\1\n", b) for b in boards]
     return "\n".join([head] + boards)
 
 

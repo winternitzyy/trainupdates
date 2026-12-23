@@ -8,8 +8,10 @@ class StatusLayoutTests(unittest.TestCase):
                   "live": "WCF to BKG: 11:22 on time, 11:38 on time. BKG to WCF: 11:33 on time."}
         lines = ta.status_lines(status).split("\n")
         self.assertEqual(lines[0], "c2c: Good Service.")
-        self.assertTrue(lines[1].startswith("WCF to BKG: 11:22"))
-        self.assertTrue(lines[2].startswith("BKG to WCF: 11:33"))
+        self.assertEqual(lines[1], "WCF to BKG:")
+        self.assertTrue(lines[2].startswith("11:22 on time"))
+        self.assertEqual(lines[3], "BKG to WCF:")
+        self.assertEqual(lines[4], "11:33 on time.")
 
     def test_name_before_answers(self):
         self.assertEqual(ta.with_name("c2c: Good Service."), "Traincliff:\nc2c: Good Service.")
