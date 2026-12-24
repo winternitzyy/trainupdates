@@ -22,7 +22,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
+      # The latest branch, not the commit from when this run was booked
+      # (the previous run may have saved log rows since then).
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-python@v5
         with:
@@ -78,10 +82,24 @@ jobs:
           if [ -n "$(git status --porcelain -- disruption_log.csv)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add disruption_log.csv
-            git commit -m "Update disruption log"
-            git pull --rebase origin "$GITHUB_REF_NAME"
-            git push origin "HEAD:$GITHUB_REF_NAME"
+            # Rows this run added (the log is only ever appended to)
+            start=$(( $(git show HEAD:disruption_log.csv 2>/dev/null | wc -l) + 1 ))
+            tail -n +"$start" disruption_log.csv > "$RUNNER_TEMP/new_rows.csv"
+            # Add them to the latest log, so another run's rows are kept
+            for try in 1 2 3 4; do
+              git fetch -q origin "$GITHUB_REF_NAME"
+              git reset -q --hard FETCH_HEAD
+              cat "$RUNNER_TEMP/new_rows.csv" >> disruption_log.csv
+              git add disruption_log.csv
+              git commit -q -m "Update disruption log"
+              if git push -q origin "HEAD:$GITHUB_REF_NAME"; then
+                echo "Saved $(wc -l < "$RUNNER_TEMP/new_rows.csv") log line(s)"
+                exit 0
+              fi
+              sleep $((try * 5))
+            done
+            echo "Could not save the disruption log"
+            exit 1
           fi
 
       # Only if the queued run is missing (e.g. booking it failed).
