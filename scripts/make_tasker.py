@@ -152,9 +152,22 @@ def http_post(url, body, cond=None):
                         i(8, 30), i(9), i(10), i(11), i(12)], cond, keep_going=True)
 
 
-def wait(seconds, cond=None):
-    """Wait: pause the task for `seconds`."""
-    return action(30, [i(0), i(1, seconds), i(2), i(3), i(4)], cond)
+def http_get(url):
+    """HTTP Request: GET `url` into %http_data (10 s timeout); carries on if it fails."""
+    return action(339, [i(1, 0), s(2, url), s(3), s(4), s(5), s(6), s(7),
+                        i(8, 10), i(9), i(10), i(11), i(12)], keep_going=True)
+
+
+def wait_var(var, cond=None):
+    """Wait: pause the task for the number of seconds in `var`."""
+    secs = el("Int", sr="arg1")
+    sub(secs, "var", var)
+    return action(30, [i(0), secs, i(2), i(3), i(4)], cond)
+
+
+def javascriptlet(code):
+    """JavaScriptlet: run `code` (auto exit, 45 s timeout); carries on if it fails."""
+    return action(129, [s(0, code), s(1), i(2, 1), i(3, 45)], keep_going=True)
 
 
 def sender():
@@ -216,125 +229,92 @@ def women_task():
 ADMIN_LABEL = "Traincliff Admin"
 
 
-def admin_texts(body):
-    """Text `body` to everyone in the Traincliff Admin label: Women from Sim 2, everyone else
-    from Sim 1."""
-    return [perform("Label numbers", ADMIN_LABEL, "%admins"),
-            perform("Label numbers", "Women Textcliff", "%women"),
-            perform("Label numbers", "Women Textcliff Receive Only", "%womenro"),
-            set_var("%womenall", "%women,%womenro"),
-            set_var("%sendto", "%admins"), split("%sendto"), dedupe("%sendto"),
-            for_each("%num", "%sendto()"),
-            sms("%num", body, WOMEN_SIM, [("%num", REGEX, PHONE), ("%womenall", MATCH, "*%num*")]),
-            sms("%num", body, MEN_SIM, [("%num", REGEX, PHONE), ("%womenall", NOT_MATCH, "*%num*")]),
-            END_FOR()]
+SCRIPT_URL = "https://raw.githubusercontent.com/winternitzyy/trainupdates/HEAD/tasker/phone.js"
+SCRIPT_MARK = "TRAINCLIFF PHONE SCRIPT"
+ROUNDS = 8  # how many times the script can run for one message (a request and its retries)
+UNAVAILABLE = ("Traincliff: the Traincliff service is not available now. Please try again in a few "
+               "minutes. If it still isn't working, please report it to the Traincliff admin.")
+
+# Fixed JavaScript (no "%" in it, and no "var", which Tasker would copy out as variables).
+# Fetch the script again if there is none yet or it is more than 5 minutes old.
+JS_DUE = ("setLocal('fetch', (String(global('TcScript')).indexOf('" + SCRIPT_MARK + "') < 0 || "
+          "!(Date.now() - Number(global('TcScriptAt')) < 300000)) ? '1' : '0');")
+# Keep what was fetched only if it is the script and reads as JavaScript; otherwise keep the old one.
+JS_KEEP = ("setGlobal('TcScriptAt', String(Date.now()));"
+           "if (/^2/.test(String(local('http_response_code'))) && "
+           "String(local('http_data')).indexOf('" + SCRIPT_MARK + "') >= 0) {"
+           " try { new Function(String(local('http_data')));"
+           " setGlobal('TcScript', String(local('http_data'))); } catch (e) {} }")
+JS_RUN = ("try { if (String(global('TcScript')).indexOf('" + SCRIPT_MARK + "') < 0) throw 'no script yet';"
+          " eval(String(global('TcScript'))); }"
+          " catch (e) { setLocal('err', String(e).slice(0, 200)); setLocal('n', '0'); setLocal('next', 'done'); }")
 
 
-def heartbeat_steps():
-    """PING <time>: the checker is running (remember the time; if it had stopped, say it's back).
-    CHECK <time>: held back by ntfy; if no PING came after <time>, the checker has stopped."""
+def runner(kind):
+    """The fixed part of a Traincliff task: look up the labels, fetch the phone script from the
+    repository (tasker/phone.js) when due, run it, and carry out the steps it gives (texts,
+    posts to ntfy, waits), up to ROUNDS times. Everything Traincliff does is in the script, so
+    a change to it needs no new import. If the script can't run, a text gets the
+    "not available" answer and ntfy gets a NOTE."""
     return [
-        if_([("%message", REGEX, r"^PING\s")]),
-        find("%message", r"(?<=^PING )\d+", "%pingt"),
-        set_var("%TcPingAt", "%pingt1", [("%pingt1", REGEX, r"^\d+$")]),
-        if_([("%TcDown", REGEX, r"^1$")]),
-        *admin_texts("Traincliff: the train checker is running again."),
-        set_var("%TcDown", "0"),
+        set_var("%kind", kind),
+        perform("Label numbers", "Traincliff", "%trainlist"),
+        perform("Label numbers", ADMIN_LABEL, "%admins"),
+        perform("Label numbers", "Women Textcliff", "%women"),
+        perform("Label numbers", "Women Textcliff Receive Only", "%womenro"),
+        set_var("%womenall", "%women,%womenro"),
+        javascriptlet(JS_DUE),
+        if_([("%fetch", REGEX, "^1$")]),
+        http_get(SCRIPT_URL + "?t=%TIMES"),
+        javascriptlet(JS_KEEP),
         END_IF(),
-        stop(),
+        for_each("%round", ",".join(str(r) for r in range(1, ROUNDS + 1))),
+        if_([("%next", NOT_REGEX, "^done$")]),
+        javascriptlet(JS_RUN),
+        if_([("%n", REGEX, r"^[1-9]\d*$")]),
+        for_each("%i", "1:%n"),
+        sms("%ad(%i)", "%tx(%i)", WOMEN_SIM, [("%ty(%i)", REGEX, "^SMS$"), ("%si(%i)", REGEX, "^2$")]),
+        sms("%ad(%i)", "%tx(%i)", MEN_SIM, [("%ty(%i)", REGEX, "^SMS$"), ("%si(%i)", NOT_REGEX, "^2$")]),
+        set_var("%http_response_code", "none", [("%ty(%i)", REGEX, "^POST$")]),
+        http_post("%ad(%i)", "%tx(%i)", [("%ty(%i)", REGEX, "^POST$")]),
+        set_var("%result", "%http_response_code", [("%ty(%i)", REGEX, "^POST$")]),
+        # An alert goes through Traincliff send, which drops a second run while one is sending,
+        # so an alert that reaches the phone twice at once is texted once.
+        perform("Traincliff send", "%tx(%i)", "", [("%ty(%i)", REGEX, "^ALERT$")]),
+        set_var("%secs", "%tx(%i)", [("%ty(%i)", REGEX, "^WAIT$")]),
+        wait_var("%secs", [("%ty(%i)", REGEX, "^WAIT$"), ("%secs", REGEX, r"^\d{1,3}$")]),
+        END_FOR(),
         END_IF(),
-        if_([("%message", REGEX, r"^CHECK\s")]),
-        find("%message", r"(?<=^CHECK )\d+", "%since"),
-        stop([("%TcDown", REGEX, r"^1$")]),
-        set_var("%late", "1"),
-        set_var("%late", "%since1 - %TcPingAt", [("%TcPingAt", REGEX, r"^\d+$"), ("%since1", REGEX, r"^\d+$")],
-                maths=True),
-        if_([("%late", REGEX, r"^\d")]),
-        set_var("%TcDown", "1"),
-        *admin_texts("Traincliff: the train checker has stopped (no signal for 50 minutes). It should restart "
-                     "by itself; you'll get a text when it's running again."),
         END_IF(),
-        stop(),
-        END_IF(),
+        END_FOR(),
+        # The script couldn't run: answer a text anyway, and note it on ntfy (no number in it).
+        # (An unset variable reads as its own name, "%err", hence "^[^%]".)
+        *([*sender(), *reply_sms(UNAVAILABLE, [("%err", REGEX, "^[^%]"), ("%trainlist", MATCH, "*%from*")])]
+          if kind == "sms" else []),
+        http_post("https://ntfy.sh/%TcTopic", "NOTE phone script error: %err",
+                  [("%err", REGEX, "^[^%]"), ("%TcTopic", REGEX, r"^\w")]),
     ]
 
 
 def alert_task():
-    """Everything the checker sends through ntfy: requests (ignored), settings, text-back
-    replies, and Traincliff alerts for everyone in the Traincliff label."""
+    """Everything the checker sends through ntfy (alerts, answers, heartbeat, settings)."""
     return [
         stop([("%message", REGEX, r"^ASK\s")]),  # the phone's own requests, echoed back by ntfy
-        *heartbeat_steps(),
-        if_([("%message", REGEX, r"^SETTINGS\s")]),
-        replace("%message", r"^SETTINGS\s+", ""),
-        set_var("%TcSettings", "%message"),
-        set_var("%TcTopic", "%topic", [("%topic", REGEX, r"^\w")]),  # ntfy may not pass the topic
-        stop(),
-        END_IF(),
-        if_([("%message", REGEX, r"^REPLY\s")]),
-        find("%message", r"(?<=^REPLY )\d+", "%rid"),
-        find("%TcPending", r"(?<=%rid1=)\+\d+", "%tonum"),
-        replace("%message", r"^REPLY \d+ ", ""),
-        replace("%TcPending", r"%rid1=[^;]*;", ""),
-        perform("Label numbers", "Women Textcliff", "%women"),
-        perform("Label numbers", "Women Textcliff Receive Only", "%womenro"),
-        set_var("%womenall", "%women,%womenro"),
-        sms("%tonum1", "%message", WOMEN_SIM, [("%tonum1", REGEX, PHONE), ("%womenall", MATCH, "*%tonum1*")]),
-        sms("%tonum1", "%message", MEN_SIM, [("%tonum1", REGEX, PHONE), ("%womenall", NOT_MATCH, "*%tonum1*")]),
-        stop(),
-        END_IF(),
-        perform("Traincliff send", "%message", "", [("%message", REGEX, "^Traincliff Alerts:")]),
+        set_var("%TcTopic", "%topic", [("%TcTopic", NOT_REGEX, r"^\w"), ("%topic", REGEX, r"^\w")]),
+        set_var("%msgid", "%id"),
+        *runner("ntfy"),
     ]
 
 
 def textback_task():
-    """A text starting with "Traincliff" from someone in the Traincliff label: post it to the
-    checker as "ASK <id> <sender code> <text>" and remember who asked; the answer comes back as
-    a REPLY. Nothing stops silently once the topic is known: someone not in the label is
-    noted on ntfy (without the number), and a failed post is tried 3 more times, then gets a "not available" text back."""
+    """A text starting with "Traincliff": the phone script posts it to the checker as
+    "ASK <id> <sender code> <text>" (the number stays on the phone) and texts the answer back."""
     return [
         stop([("%SMSRB", NOT_REGEX, TRAINCLIFF)]),
-        *sender(),
-        perform("Label numbers", "Women Textcliff", "%women"),
-        perform("Label numbers", "Women Textcliff Receive Only", "%womenro"),
-        set_var("%womenall", "%women,%womenro"),
-        perform("Label numbers", "Traincliff", "%trainlist"),
-        # No topic yet: the phone can't reach the checker, so say so.
-        if_([("%TcTopic", NOT_REGEX, r"^\w")]),
-        *reply_sms("Traincliff is not set up on this phone yet (no ntfy topic).",
-                   [("%trainlist", MATCH, "*%from*")]),
-        stop(),
-        END_IF(),
-        if_([("%trainlist", NOT_MATCH, "*%from*")]),
-        http_post("https://ntfy.sh/%TcTopic", "NOTE %TIMEMS sender not in the Traincliff label"),
-        stop(),
-        END_IF(),
-        set_var("%rid", "%TIMEMS"),
-        set_var("%TcPending", ";", [("%TcPending", NOT_REGEX, ";"), ("%TcPending", REGEX, "^.{2000}")], any_=True),
-        set_var("%TcPending", "%rid=%from;", append=True),
-        # A random code per number ("u1734..."), so the checker can tell a follow-up
-        # ("Traincliff next" again gives later trains) without the number leaving the phone.
-        set_var("%TcSenders", ";", [("%TcSenders", NOT_REGEX, ";"), ("%TcSenders", REGEX, "^.{3000}")], any_=True),
-        find("%TcSenders", r"u\d+(?==\Q%from\E;)", "%sidm"),
-        set_var("%sid", "%sidm1"),
-        if_([("%sid", NOT_REGEX, r"^u\d+$")]),
-        set_var("%sid", "u%TIMEMS"),
-        set_var("%TcSenders", "%sid=%from;", append=True),
-        END_IF(),
-        http_post("https://ntfy.sh/%TcTopic", "ASK %rid %sid %SMSRB"),
-        # No OK (no signal, or ntfy didn't answer): try again, up to 3 more times. The same
-        # request number is sent each time, and the phone texts only the first answer to it.
-        *[step for pause in RETRY_WAITS for step in (
-            wait(pause, [FAILED]),
-            http_post("https://ntfy.sh/%TcTopic", "ASK %rid %sid %SMSRB", [FAILED]))],
-        *reply_sms(UNAVAILABLE, [FAILED]),
+        set_var("%body", "%SMSRB"),
+        set_var("%from", "%SMSRF"),
+        *runner("sms"),
     ]
-
-
-RETRY_WAITS = (10, 30, 60)  # seconds before each retry; worst case about 4 minutes in all
-FAILED = ("%http_response_code", NOT_REGEX, "^2")  # also true when it was never set
-UNAVAILABLE = ("Traincliff: the Traincliff service is not available now. Please try again in a few "
-               "minutes. If it still isn't working, please report it to the Traincliff admin.")
 
 
 def reply_sms(body, cond=None):

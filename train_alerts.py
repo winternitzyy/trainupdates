@@ -1022,7 +1022,11 @@ def answer_requests(state, lines, dry_run, now=None, answer=True):
         if now - datetime.fromisoformat(last["at"]) > timedelta(hours=2):
             del memory[sender]
     for m in messages:
-        if (m.get("message") or "").startswith("NOTE "):
+        note = m.get("message") or ""
+        if note.startswith("NOTE phone script error:"):
+            print("Phone script error: " + re.sub(r"\d{7,}", "<NUM>", note[len("NOTE phone script error:"):].strip())[:200],
+                  file=sys.stderr, flush=True)
+        elif note.startswith("NOTE "):
             print("Text-back log: someone not in the Traincliff label texted Traincliff.", flush=True)
     answered = state.setdefault("_answered", [])
     for request_id, sender, text in textback.requests_in(messages, now):
