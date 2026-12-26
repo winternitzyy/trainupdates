@@ -1024,7 +1024,14 @@ def answer_requests(state, lines, dry_run, now=None, answer=True):
     for m in messages:
         if (m.get("message") or "").startswith("NOTE "):
             print("Text-back log: someone not in the Traincliff label texted Traincliff.", flush=True)
+    answered = state.setdefault("_answered", [])
     for request_id, sender, text in textback.requests_in(messages, now):
+        # The phone resends a request it couldn't confirm; answer each request number once.
+        if request_id in answered:
+            print(f"Request {request_id} already answered (sent again by the phone).", flush=True)
+            continue
+        answered.append(request_id)
+        del answered[:-50]
         if not answer:
             print(f"Request {request_id} not answered (Shabbat).", flush=True)
             continue

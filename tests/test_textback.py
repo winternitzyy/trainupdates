@@ -309,6 +309,18 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(state["_ask_since"], "b")
         self.assertEqual(sent, ["REPLY 17 Traincliff: " + textback.HELP])
 
+    def test_resent_request_answered_once(self):
+        state = {}
+        sent = []
+        first = [self.message("ASK 17 u1 Traincliff help", id="a")]
+        again = [self.message("ASK 17 u1 Traincliff help", id="b"), self.message("ASK 18 u1 Traincliff help", id="c")]
+        with mock.patch.dict(os.environ, {"NTFY_TOPIC": "t"}), \
+             mock.patch.object(textback, "poll", side_effect=[first, again]), \
+             mock.patch.object(train_alerts, "send_ntfy", side_effect=lambda body, *a: sent.append(body)):
+            train_alerts.answer_requests(state, ["c2c"], dry_run=False, now=NOW)
+            train_alerts.answer_requests(state, ["c2c"], dry_run=False, now=NOW)
+        self.assertEqual([b.split()[1] for b in sent], ["17", "18"])
+
     def test_nothing_answered_over_shabbat(self):
         state = {}
         with mock.patch.dict(os.environ, {"NTFY_TOPIC": "t"}), \

@@ -146,10 +146,15 @@ END_FOR = lambda: action(40, [])
 END_IF = lambda: action(38, [])
 
 
-def http_post(url, body):
-    """HTTP Request: POST `body` to `url`; carries on if it fails."""
+def http_post(url, body, cond=None):
+    """HTTP Request: POST `body` to `url` (30 s timeout); carries on if it fails."""
     return action(339, [i(1, 1), s(2, url), s(3), s(4), s(5, body), s(6), s(7),
-                        i(8, 30), i(9), i(10), i(11), i(12)], keep_going=True)
+                        i(8, 30), i(9), i(10), i(11), i(12)], cond, keep_going=True)
+
+
+def wait(seconds, cond=None):
+    """Wait: pause the task for `seconds`."""
+    return action(30, [i(0), i(1, seconds), i(2), i(3), i(4)], cond)
 
 
 def sender():
@@ -286,7 +291,7 @@ def textback_task():
     """A text starting with "Traincliff" from someone in the Traincliff label: post it to the
     checker as "ASK <id> <sender code> <text>" and remember who asked; the answer comes back as
     a REPLY. Nothing stops silently once the topic is known: someone not in the label is
-    noted on ntfy (without the number), and a failed post gets a "sorry" text back."""
+    noted on ntfy (without the number), and a failed post is tried 3 more times, then gets a "not available" text back."""
     return [
         stop([("%SMSRB", NOT_REGEX, TRAINCLIFF)]),
         *sender(),
@@ -317,10 +322,19 @@ def textback_task():
         set_var("%TcSenders", "%sid=%from;", append=True),
         END_IF(),
         http_post("https://ntfy.sh/%TcTopic", "ASK %rid %sid %SMSRB"),
-        *reply_sms("Traincliff: sorry, the train service couldn't be reached (%http_response_code). "
-                   "Please try again in a few minutes.",
-                   [("%http_response_code", NOT_REGEX, "^2")]),
+        # No OK (no signal, or ntfy didn't answer): try again, up to 3 more times. The same
+        # request number is sent each time, and the phone texts only the first answer to it.
+        *[step for pause in RETRY_WAITS for step in (
+            wait(pause, [FAILED]),
+            http_post("https://ntfy.sh/%TcTopic", "ASK %rid %sid %SMSRB", [FAILED]))],
+        *reply_sms(UNAVAILABLE, [FAILED]),
     ]
+
+
+RETRY_WAITS = (10, 30, 60)  # seconds before each retry; worst case about 4 minutes in all
+FAILED = ("%http_response_code", NOT_REGEX, "^2")  # also true when it was never set
+UNAVAILABLE = ("Traincliff: the Traincliff service is not available now. Please try again in a few "
+               "minutes. If it still isn't working, please report it to the Traincliff admin.")
 
 
 def reply_sms(body, cond=None):
