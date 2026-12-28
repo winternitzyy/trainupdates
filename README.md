@@ -8,7 +8,7 @@ Line statuses come from the [TfL Unified API](https://api.tfl.gov.uk/). For c2c,
 
 The repo needs to be public: Actions minutes are free and unlimited for public repos, but running all day would use up a private repo's monthly allowance. Your secrets stay private either way.
 
-Every Thursday from 18:00 UK time you also get one text previewing the coming weekend: whether each line is running normally or has planned works on Saturday and Sunday, for example:
+Every Thursday from 18:00 UK time you also get one text previewing the coming weekend: whether each line is running normally or has planned works on Saturday and Sunday. Each day shows only the notices for that day (TfL lists notices for other days too), without the dates at the front, for example:
 
 ```
 Traincliff Alerts: Train status for the coming weekend.
@@ -16,7 +16,7 @@ Sat 17 Oct: c2c: running normally, no planned works. Suffragette: running normal
 Sun 18 Oct: c2c: running normally, no planned works. Suffragette: Part Closure. No service between Barking and Barking Riverside, please use local London Buses services.
 ```
 
-Over Shabbat and Yom Tov no texts are sent. The pause starts at candle lighting in Westcliff-on-Sea (18 minutes before sunset the evening before) and ends 72 minutes after sunset on the last day (Rabbeinu Tam), with 5 extra minutes either side. Yom Tov follows the diaspora calendar (two-day festivals), and back-to-back Yom Tov and Shabbat days are treated as one pause. `python scripts/verify_shabbat.py` checks the dates and times against Hebcal. When it ends you get one text only if a line is still disrupted, saying when the disruption started:
+Over Shabbat and Yom Tov no texts are sent. The pause starts at candle lighting in Westcliff-on-Sea (18 minutes before sunset the evening before) and ends 72 minutes after sunset on the last day (Rabbeinu Tam), with 5 extra minutes either side. Yom Tov follows the diaspora calendar (two-day festivals), and back-to-back Yom Tov and Shabbat days are treated as one pause. `python scripts/verify_shabbat.py` checks the dates and times against Hebcal. When it ends you get one text only if a line is still disrupted, saying when the disruption started (not for a planned closure, where that would only be when TfL posted the notice):
 
 ```
 Traincliff Alerts: c2c: Severe Delays since Sat 14:32. Signal failure at Upminster. Still disrupted.
@@ -91,7 +91,7 @@ A planned Reduced Service that names its trains and days (TfL shows it only arou
 
 ### Morning update and brief all-clears
 
-While a line stays disrupted nothing else is texted, so at 06:30 each day it sends one "Morning update:" text for any line still disrupted, with the live trains (`MORNING_REMINDER`, "" to turn off). A disrupted line has to read Good Service for 5 minutes before "back to Good Service" is sent, so a source briefly not loading doesn't send a false all-clear. A disruption whose start was already texted that morning (e.g. a notice TfL puts up at 05:45) gets no morning text.
+While a line stays disrupted nothing else is texted, so at 06:30 each day it sends one "Morning update:" text for any line still disrupted, with the live trains (`MORNING_REMINDER`, "" to turn off). A disrupted line has to read Good Service for 15 minutes before "back to Good Service" is sent, so a source briefly not loading doesn't send a false all-clear. A disruption whose start was already texted that morning (e.g. a notice TfL puts up at 05:45) gets no morning text.
 
 ## Sending texts from a phone (ntfy + Tasker)
 

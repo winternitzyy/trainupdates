@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from datetime import datetime
 
 from train_alerts import (build_messages, coming_weekend, format_still_disrupted, format_weekly,
-                          in_quiet_hours,
+                          in_quiet_hours, short_problem,
                           parse_statuses, weekly_due)
 
 
@@ -92,6 +92,23 @@ class TrainAlertTests(unittest.TestCase):
             "Suffragette: Sat: running normally, no planned works. Sun: Part Closure. "
             "No service between Barking and Barking Riverside, please use local London Buses services.")
 
+    def test_format_weekly_leaves_out_other_days_notices(self):
+        xmas = ("Christmas Day, 25 December, and Boxing Day, 26 December, no service on the line. "
+                "Services resume on Sunday 27 December to a revised Sunday timetable.")
+        part = ("Sunday 27, Monday 28 and Tuesday 29 December, no service between Woodgrange Park "
+                "and Barking Riverside.")
+        def line(*statuses):
+            return [tfl_line("c2c", "c2c", 10, "Good Service"),
+                    {"id": "suffragette", "name": "Suffragette", "lineStatuses": [
+                        {"statusSeverity": sev, "statusSeverityDescription": d, "reason": r}
+                        for sev, d, r in statuses]}]
+        sat = parse_statuses(line((3, "Planned Closure", xmas)))
+        sun = parse_statuses(line((4, "Part Closure", part), (3, "Planned Closure", xmas)))
+        text = format_weekly([(datetime(2026, 12, 26).date(), sat), (datetime(2026, 12, 27).date(), sun)])
+        self.assertEqual(text.split("\n")[2],
+            "Suffragette: Sat: Planned Closure. " + xmas + " Sun: Part Closure. "
+            "No service between Woodgrange Park and Barking Riverside.")
+
     def test_line_name_prefix_removed(self):
         data = [tfl_line("suffragette", "Suffragette", 4, "Part Closure",
                          "SUFFRAGETTE LINE: Sunday 18 October, no service between Barking and Barking Riverside.")]
@@ -107,6 +124,16 @@ class TrainAlertTests(unittest.TestCase):
         text = format_still_disrupted(parse_statuses(data)["c2c"])
         self.assertEqual(text, "c2c: Severe Delays since Sat 14:32. Signal failure at Upminster. "
                                "Still disrupted.")
+
+    def test_planned_closure_has_no_start_time(self):
+        notice = ("Christmas Day, 25 December, and Boxing Day, 26 December, no service on the line.")
+        data = [tfl_line("suffragette", "Suffragette", 4, "Planned Closure", notice)]
+        status = parse_statuses(data)["suffragette"]
+        status["since"] = "2026-12-22T11:56:00+00:00"
+        self.assertEqual(format_still_disrupted(status), "Suffragette: Planned Closure. " + notice + " Still disrupted.")
+        self.assertTrue(short_problem(status, since=True).startswith("Suffragette: Planned Closure - "))
+        status["summary"] = "Part Closure"  # not called planned, but names its days
+        self.assertNotIn("since", format_still_disrupted(status))
 
     def test_still_disrupted_without_start_time(self):
         text = format_still_disrupted(parse_statuses(DELAYED)["c2c"])

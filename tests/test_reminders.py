@@ -23,13 +23,26 @@ class HoldRecoveriesTests(unittest.TestCase):
         again = hold_recoveries(current, {"c2c": dict(BAD)}, NOW + timedelta(minutes=2))
         self.assertEqual(train_alerts.build_messages(current, again), [])
 
-    def test_good_service_after_five_minutes_is_sent(self):
+    def test_good_service_after_15_minutes_is_sent(self):
         previous = {"c2c": BAD}
-        for minutes in range(6):
+        for minutes in range(train_alerts.RECOVER_MINUTES + 1):
             current = hold_recoveries(previous, {"c2c": dict(GOOD)}, NOW + timedelta(minutes=minutes))
             messages = train_alerts.build_messages(previous, current)
+            if minutes < train_alerts.RECOVER_MINUTES:
+                self.assertEqual(messages, [], minutes)
             previous = current
         self.assertEqual(messages, ["c2c: back to Good Service."])
+
+    def test_24_dec_flapping_sends_alert_and_one_all_clear(self):
+        # Disrupted, good for 12 minutes, disrupted again, then good for good.
+        previous = {"c2c": BAD}
+        sent = []
+        readings = [GOOD] * 12 + [BAD] * 40 + [GOOD] * 20
+        for minutes, reading in enumerate(readings):
+            current = hold_recoveries(previous, {"c2c": dict(reading)}, NOW + timedelta(minutes=minutes))
+            sent += train_alerts.build_messages(previous, current)
+            previous = current
+        self.assertEqual(sent, ["c2c: back to Good Service."])
 
 
 class MorningTests(unittest.TestCase):

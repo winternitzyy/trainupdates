@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import re
@@ -283,6 +284,29 @@ class JourneyTests(unittest.TestCase):
                          "WCF>STO Tue: no trains found.")
 
 
+class PlannerNotFoundTests(unittest.TestCase):
+    def test_404_is_no_trains_found_not_sorry(self):
+        # 24 Dec 23:21: TfL's planner answered 404 for STO late at night.
+        import io
+        import urllib.error
+        def not_found(*args, **kwargs):
+            raise urllib.error.HTTPError("u", 404, "Not Found", {}, io.BytesIO(b""))
+        good = {"name": "x", "ok": True, "summary": "Good Service", "reasons": []}
+        with mock.patch("urllib.request.urlopen", not_found):
+            reply = train_alerts.reply_to("traincliff sto", {"c2c": good, "suffragette": dict(good)},
+                                          datetime(2026, 12, 24, 23, 21, tzinfo=UK), {}, "u1")
+        self.assertEqual(reply, "STO>WCF: no trains found.")
+
+    def test_other_errors_still_raise(self):
+        import io
+        import urllib.error
+        def server_error(*args, **kwargs):
+            raise urllib.error.HTTPError("u", 500, "Error", {}, io.BytesIO(b""))
+        with mock.patch("urllib.request.urlopen", server_error):
+            with self.assertRaises(urllib.error.HTTPError):
+                textback.fetch_journeys("STO", "BKG", datetime(2026, 12, 24, 23, 21, tzinfo=UK))
+
+
 class RequestTests(unittest.TestCase):
     def message(self, text, minutes_ago=0, id="m1"):
         return {"event": "message", "id": id, "message": text,
@@ -306,7 +330,7 @@ class RequestTests(unittest.TestCase):
              mock.patch.object(train_alerts, "send_ntfy", side_effect=lambda body, *a: sent.append(body)):
             train_alerts.answer_requests(state, ["c2c"], dry_run=False, now=NOW)
         self.assertEqual(poll.call_args[0][1], "10m")
-        self.assertEqual(state["_ask_since"], "b")
+        self.assertEqual(state["_ask_since"], str(int(NOW.timestamp()) - 1))
         self.assertEqual(sent, ["REPLY 17 Traincliff: " + textback.HELP])
 
     def test_resent_request_answered_once(self):
@@ -321,6 +345,22 @@ class RequestTests(unittest.TestCase):
             train_alerts.answer_requests(state, ["c2c"], dry_run=False, now=NOW)
         self.assertEqual([b.split()[1] for b in sent], ["17", "18"])
 
+    def test_delayed_check_does_not_bring_back_old_messages(self):
+        # 23 Dec: a CHECK booked at 07:31 was delivered at 08:21. ntfy files it under 07:31, so
+        # reading "since" its id gave everything from 07:31 again, every 20 seconds.
+        state = {}
+        old = self.message("ASK 17 u1 Traincliff help", minutes_ago=22, id="a")
+        check = self.message("CHECK 1", id="chk")
+        with mock.patch.dict(os.environ, {"NTFY_TOPIC": "t"}), \
+             mock.patch.object(textback, "poll", side_effect=[[old, check], [old, check], []]) as poll, \
+             mock.patch.object(train_alerts, "send_ntfy"), \
+             mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            for _ in range(3):
+                train_alerts.answer_requests(state, ["c2c"], dry_run=False, now=NOW)
+        since = [c[0][1] for c in poll.call_args_list]
+        self.assertEqual(since[1:], [str(int(NOW.timestamp()) - 1)] * 2)  # by time, not by the CHECK's id
+        self.assertEqual(out.getvalue().count("Skipping old request"), 1)  # not again on the next read
+
     def test_nothing_answered_over_shabbat(self):
         state = {}
         with mock.patch.dict(os.environ, {"NTFY_TOPIC": "t"}), \
@@ -328,7 +368,7 @@ class RequestTests(unittest.TestCase):
              mock.patch.object(train_alerts, "send_ntfy") as send:
             train_alerts.answer_requests(state, ["c2c"], dry_run=False, now=NOW, answer=False)
         send.assert_not_called()
-        self.assertEqual(state["_ask_since"], "a")
+        self.assertEqual(state["_ask_since"], str(int(NOW.timestamp()) - 1))
 
     def test_failed_lookup_says_sorry(self):
         sent = []

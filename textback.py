@@ -15,6 +15,7 @@ What people can text:
 
 import json
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
@@ -223,8 +224,14 @@ def fetch_journeys(frm, to, when, app_key=None):
     url = (JOURNEY_URL.format(frm=STATIONS[frm][0], to=STATIONS[to][0]) + "?"
            + urllib.parse.urlencode(params))
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.load(resp)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:  # TfL's planner found no journey (e.g. no trains that late): not a fault
+            print(f"Journey planner: no journeys {frm} to {to} at {when:%a %H:%M}", flush=True)
+            return {"journeys": []}
+        raise
 
 
 def _hm(value):

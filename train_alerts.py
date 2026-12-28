@@ -118,16 +118,18 @@ def parse_statuses(data):
         ok = all(s.get("statusSeverity") == GOOD_SERVICE for s in statuses)
         descriptions = sorted({s.get("statusSeverityDescription", "Unknown") for s in statuses
                                if ok or s.get("statusSeverity") != GOOD_SERVICE})
-        reasons = []
+        reasons, kinds = [], {}
         for s in statuses:
             reason = strip_line_name((s.get("reason") or "").strip(), line)
             if reason and reason not in reasons:
                 reasons.append(reason)
+                kinds[reason] = s.get("statusSeverityDescription", "Unknown")
         result[line["id"]] = {
             "name": line.get("name", line["id"]),
             "ok": ok,
             "summary": ", ".join(descriptions) or "Unknown",
             "reasons": reasons,
+            "kinds": kinds,  # each reason's own status, e.g. "Part Closure"
             "since": None if ok else disruption_start(statuses),
         }
     return result
@@ -154,13 +156,23 @@ def disruption_start(statuses):
     return min(starts).isoformat() if starts else None
 
 
+def is_planned(status):
+    """A planned closure or works with named days (e.g. "Sunday 27, Monday 28 and Tuesday 29
+    December, no service between ..."): its "since" is only when TfL posted the notice, so
+    "Planned Closure since Tue 11:56" would read as if the line had been shut since Tuesday."""
+    return "planned" in status.get("summary", "").lower() or bool(notice_dates(status))
+
+
+def since_text(status):
+    """" since Sat 14:32", or "" (no start time, or a planned notice)."""
+    if not status.get("since") or is_planned(status):
+        return ""
+    return f" since {datetime.fromisoformat(status['since']).astimezone(UK):%a %H:%M}"
+
+
 def format_still_disrupted(status, limit=400):
     """"c2c: Severe Delays since Sat 14:32. Signal failure at Upminster. Still disrupted." """
-    text = f"{status['name']}: {status['summary']}"
-    if status.get("since"):
-        since = datetime.fromisoformat(status["since"]).astimezone(UK)
-        text += f" since {since:%a %H:%M}"
-    text += "."
+    text = f"{status['name']}: {status['summary']}" + since_text(status) + "."
     if shown_reasons(status):
         text += " " + " ".join(shown_reasons(status))
     if len(text) > limit:
@@ -257,8 +269,8 @@ def short_problem(status, since=False, today=None):
     in the text-back reply, e.g. c2c: Minor disruption. Cancellations to services on all routes -
     Text back ... / Suffragette: Minor Delays - Text back ..."""
     text = f"{status['name']}: {status['summary']}"
-    if since and status.get("since"):
-        text += f" since {datetime.fromisoformat(status['since']).astimezone(UK):%a %H:%M}"
+    if since:
+        text += since_text(status)
     titles = [t.rstrip(".") for t in status.get("titles") or []]
     if titles:
         text += ". " + ". ".join(titles)
@@ -435,9 +447,10 @@ def weekly_due(now, last_sent):
     return now.weekday() == 3 and now.hour >= 18 and last_sent != week
 
 
+_DAY = r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\s+\d{1,2}(?:st|nd|rd|th)?"
+# "Sunday 18 October, " or a list of days: "Sunday 27, Monday 28 and Tuesday 29 December, "
 LEADING_DATE = re.compile(
-    r"^(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\s+\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]+(?:\s+\d{4})?\s*[,:.-]?\s*",
-    re.I)
+    rf"^{_DAY}(?:\s*(?:,|and)\s*{_DAY})*\s+[A-Za-z]+(?:\s+\d{{4}})?\s*[,:.-]?\s*", re.I)
 
 
 def strip_leading_date(reason):
@@ -446,13 +459,30 @@ def strip_leading_date(reason):
     return rest[:1].upper() + rest[1:] if rest else reason
 
 
-def describe_day(status):
-    """What one line looks like on one day, without the line's name."""
+def for_day(reason, day):
+    """False for a notice whose own days (named in its first sentence, e.g. "Christmas Day,
+    25 December, and Boxing Day, 26 December, no service ...") don't include `day`."""
+    first = re.split(r"(?<=[.!?])\s+", reason, maxsplit=1)[0]
+    dates = notice_dates({"reasons": [first]}, day)
+    return not dates or day in dates
+
+
+def describe_day(status, day=None):
+    """What one line looks like on one day, without the line's name. Given the day, notices
+    for other days are left out (TfL lists them all), with their statuses."""
     if status["ok"]:
         return "running normally, no planned works."
+    reasons = status["reasons"]
+    summary = status["summary"]
+    if day:
+        today = [r for r in reasons if for_day(r, day)]
+        kinds = status.get("kinds") or {}
+        if today and len(today) < len(reasons) and all(r in kinds for r in today):
+            summary = ", ".join(dict.fromkeys(kinds[r] for r in today))
+        reasons = today or reasons
     reasons = [r if r.endswith((".", "!", "?")) else r + "."
-               for r in (strip_leading_date(r) for r in status["reasons"])]
-    text = " ".join([f"{status['summary']}."] + reasons)
+               for r in (strip_leading_date(r) for r in reasons)]
+    text = " ".join([f"{summary}."] + reasons)
     return text if len(text) <= 400 else text[:397] + "..."
 
 
@@ -469,7 +499,7 @@ def format_weekly(days_statuses):
             text = ("Planned works. " + " ".join(w if w.endswith((".", "!", "?")) else w + "." for w in works)
                     if works else "running normally, no planned works.")
         else:
-            texts = [describe_day(st) for st in per_day]
+            texts = [describe_day(st, d) for d, st in zip(days, per_day)]
             if len(set(texts)) == 1:
                 text = texts[0]
             else:
@@ -748,7 +778,7 @@ def after_shabbat(lines, label, dry_run):
     return drop_live_trains(current)
 
 
-RECOVER_MINUTES = 5  # Good Service must last this long before "back to Good Service" is sent
+RECOVER_MINUTES = 15  # Good Service must last this long before "back to Good Service" is sent
 
 
 def hold_recoveries(previous, current, now=None):
@@ -1037,8 +1067,19 @@ def answer_requests(state, lines, dry_run, now=None, answer=True):
     except Exception as e:
         print(f"Couldn't read requests from ntfy: {e}", file=sys.stderr, flush=True)
         return
+    # Read on from the newest message's time, not its id: ntfy files a delayed message (the
+    # CHECKs booked 50 minutes ahead) when it was booked, so "since <its id>" returned the
+    # last 50 minutes again on every read. Messages from the last second or so are read
+    # again, so the ids already seen are skipped.
+    seen = state.get("_ask_seen") or []
+    messages = [m for m in messages if m.get("id") not in seen]
     if messages:
-        state["_ask_since"] = messages[-1]["id"]
+        times = [m["time"] for m in messages if isinstance(m.get("time"), int)]
+        if times:
+            state["_ask_since"] = str(max(times) - 1)  # in case ntfy reads "since" as after it
+        else:
+            state["_ask_since"] = messages[-1]["id"]
+        state["_ask_seen"] = (seen + [m.get("id") for m in messages])[-100:]
     memory = state.setdefault("_asks", {})
     for sender, last in list(memory.items()):
         if now - datetime.fromisoformat(last["at"]) > timedelta(hours=2):
