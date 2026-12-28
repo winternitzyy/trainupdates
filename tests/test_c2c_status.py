@@ -50,8 +50,8 @@ class C2cStatusTests(unittest.TestCase):
 
 
 class BasildonLineOnlyTests(unittest.TestCase):
-    def bad(self, reasons, routes=None):
-        status = {"name": "c2c", "ok": False, "summary": "Minor disruption", "reasons": reasons}
+    def bad(self, reasons, routes=None, **extra):
+        status = {"name": "c2c", "ok": False, "summary": "Minor disruption", "reasons": reasons, **extra}
         if routes is not None:
             status["routes"] = routes
         return train_alerts.basildon_line_only({"c2c": status})["c2c"]["ok"]
@@ -60,6 +60,28 @@ class BasildonLineOnlyTests(unittest.TestCase):
         self.assertTrue(self.bad(["Problem"], ["rainham"]))
         self.assertTrue(self.bad(["Problem"], ["rainham", "ockendon"]))
         self.assertFalse(self.bad(["Problem"], ["basildon", "rainham"]))
+
+    def test_basildon_badge_on_long_route_problem_needs_tfl_or_national_rail(self):
+        tilbury = ["Delays to services via Tilbury Town: police incident between Tilbury Town and Grays."]
+        loop = ["Delays to services between Stanford-Le-Hope and Pitsea"]
+        badge = ["basildon", "ockendon"]
+        quiet_tfl = {"tfl": {"ok": True, "text": "Good Service"}}
+        # As on 24 Dec: c2c marked the Basildon route, TfL and National Rail said nothing
+        self.assertTrue(self.bad(tilbury, badge, **quiet_tfl))
+        self.assertTrue(self.bad(loop, badge, **quiet_tfl, nr_seen=[]))
+        # National Rail only names the long route too: still not texted
+        self.assertTrue(self.bad(tilbury, badge, **quiet_tfl, nr_seen=["Disruption between Upminster and Grays"]))
+        # TfL or National Rail report a problem on our way: texted
+        self.assertFalse(self.bad(tilbury, badge, tfl={"ok": False, "text": "Minor Delays"}))
+        self.assertFalse(self.bad(loop, badge, **quiet_tfl, nr_seen=["Disruption at Benfleet"]))
+        # A problem naming our way, or no place at all, is texted as before
+        self.assertFalse(self.bad(["Signalling problem"], badge, **quiet_tfl))
+        self.assertFalse(self.bad(["Delays between Pitsea and Benfleet"], badge, **quiet_tfl))
+
+    def test_apply_keeps_what_tfl_said(self):
+        with mock.patch.object(c2c_status, "fetch", return_value=SEVERE):
+            current = train_alerts.apply_c2c_website(tfl_c2c(), {}, datetime(2026, 10, 16, 13, 55, tzinfo=UK))
+        self.assertEqual(set(current["c2c"]["tfl"]), {"ok", "text"})
 
     def test_place_names(self):
         self.assertTrue(self.bad(["Disruption between Barking and Grays via Rainham (Essex)"]))

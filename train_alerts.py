@@ -524,6 +524,9 @@ def apply_c2c_website(current, previous, now=None):
             print(f"c2c website unavailable, using TfL: {e}", file=sys.stderr, flush=True)
         return current
     status["fetched"] = now.isoformat()
+    tfl = current["c2c"]
+    # What TfL says, so a c2c route badge alone can be checked against it (see off_route).
+    status["tfl"] = {"ok": tfl.get("ok", True), "text": " ".join([tfl.get("summary") or ""] + all_reasons(tfl))}
     if not status["ok"]:
         # Keep the time we first saw this disruption (National Rail may refine it).
         status["since"] = before.get("since") if not before.get("ok", True) and before.get("since") \
@@ -547,6 +550,7 @@ def add_nr_explanations(current, now=None):
     now = now or datetime.now(UK)
     for line_id in disrupted:
         active = nr_incidents.active_unplanned(nr_incidents.for_operator(incidents, NR_OPERATORS[line_id]), now)
+        current[line_id]["nr_seen"] = list(dict.fromkeys(i["summary"] for i in active))
         if active:
             if current[line_id].get("source") != "c2c":
                 current[line_id]["nr_reasons"] = list(dict.fromkeys(i["summary"] for i in active))
@@ -565,16 +569,34 @@ ON_ROUTE = ["Westcliff", "Southend", "Leigh", "Chalkwell", "Benfleet", "Basildon
             "all routes", "all lines", "all services", "whole", "entire", "network", "Basildon line"]
 
 
+def only_off_route(text):
+    """True if `text` names places only on the long routes (and nothing on our way)."""
+    named = lambda places: any(re.search(r"\b" + re.escape(p) + r"\b", text, re.I) for p in places)
+    return named(OFF_ROUTE) and not named(ON_ROUTE)
+
+
+def confirmed_elsewhere(status):
+    """True if TfL or National Rail also report a c2c problem that isn't only on the long routes."""
+    tfl = status.get("tfl") or {}
+    if not tfl.get("ok", True) and not only_off_route(tfl.get("text") or ""):
+        return True
+    return any(not only_off_route(summary) for summary in status.get("nr_seen") or [])
+
+
 def off_route(status):
     """True if a c2c problem only affects the long routes, not the Basildon line."""
     if status.get("ok", True):
         return False
+    text = " ".join([status.get("summary") or ""] + all_reasons(status))
     routes = status.get("routes")
     if routes:  # c2c's website says which routes are affected
-        return "basildon" not in routes
-    text = " ".join([status.get("summary") or ""] + all_reasons(status))
-    named = lambda places: any(re.search(r"\b" + re.escape(p) + r"\b", text, re.I) for p in places)
-    return named(OFF_ROUTE) and not named(ON_ROUTE)
+        if "basildon" not in routes:
+            return True
+        # c2c also marks the Basildon route, but the problem only names places on the long
+        # routes (e.g. "Delays to services via Tilbury Town"): text it only if TfL or National
+        # Rail report it as well.
+        return only_off_route(text) and not confirmed_elsewhere(status)
+    return only_off_route(text)
 
 
 def basildon_line_only(current):

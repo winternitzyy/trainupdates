@@ -51,7 +51,7 @@ When a line is reported disrupted, updated, or back to Good Service, the text al
 
 Each train is written as cancelled, *N* minutes delayed, or on time (c2c trains taking the longer route are marked "(via Rainham)" or "(via Ockendon)"), e.g. `STO to BKG: 14:05 cancelled, 14:20 3 minutes delayed, 14:35 on time.` While the line is disrupted, the times start with "This is currently displayed on the departure boards:".
 
-c2c problems that only affect the long routes are not texted either: when c2c's website names only the Rainham or Ockendon routes, or the announcement only names places on them (Rainham, Purfleet, Grays, Tilbury, Ockendon, Chafford Hundred, Stanford-le-Hope, Dagenham Dock) and none on our way or the whole network, c2c is treated as Good Service.
+c2c problems that only affect the long routes are not texted either: when c2c's website names only the Rainham or Ockendon routes, or the announcement only names places on them (Rainham, Purfleet, Grays, Tilbury, Ockendon, Chafford Hundred, Stanford-le-Hope, Dagenham Dock) and none on our way or the whole network, c2c is treated as Good Service. If c2c's website also marks the Basildon route but the announcement still only names those places (e.g. "Delays to services via Tilbury Town"), it is texted only once TfL or National Rail also report a c2c problem that isn't only on the long routes.
 
 c2c trains are shown only if they run via Basildon, our usual route, and board alerts only count those. The long trains via Rainham or Ockendon are left out. If the board shows no trains via Basildon at all, for example during engineering works, the long trains are shown and alerted on instead, because they are the only option.
 
