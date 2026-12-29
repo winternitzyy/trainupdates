@@ -77,6 +77,28 @@ class MorningTests(unittest.TestCase):
             train_alerts.send_morning(state, dry_run=True, now=now)
         send.assert_called_once()
 
+    def test_no_morning_text_for_planned_works(self):
+        # 28 Dec: "Morning update: Suffragette: Part Closure, Reduced Service." for a closure
+        # already texted with its days on the 27th.
+        now = datetime(2026, 12, 28, 6, 30, tzinfo=UK)
+        part = ("Sunday 27, Monday 28 and Tuesday 29 December, no service between Woodgrange Park "
+                "and Barking Riverside.")
+        reduced = ("Sunday 27, Monday 28 and Tuesday 29 December, a reduced service operates between "
+                   "Gospel Oak and Woodgrange Park.")
+        suff = {"name": "Suffragette", "ok": False, "summary": "Part Closure, Reduced Service",
+                "reasons": [part, reduced], "alerted": "2026-12-27T07:00:00+00:00"}
+        closure = {"name": "Suffragette", "ok": False, "summary": "Planned Closure", "reasons": ["No service."],
+                   "alerted": "2026-12-24T18:00:00+00:00"}
+        for status in (suff, closure):
+            with mock.patch.object(train_alerts, "send_all") as send:
+                train_alerts.send_morning({"suffragette": status}, dry_run=True, now=now)
+            send.assert_not_called()
+        # Planned works plus a problem today: still texted
+        suff["reasons"].append("Severe delays due to a signal failure at Gospel Oak.")
+        with mock.patch.object(train_alerts, "send_all") as send:
+            train_alerts.send_morning({"suffragette": suff}, dry_run=True, now=now)
+        send.assert_called_once()
+
     def test_alerted_time_is_kept_while_disrupted(self):
         bad = {"name": "c2c", "ok": False, "summary": "Minor disruption", "reasons": []}
         first = {"c2c": dict(bad)}

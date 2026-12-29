@@ -422,12 +422,23 @@ def morning_due(now, last_sent, at):
     return start <= now < start + timedelta(hours=1)
 
 
+def only_planned_works(status):
+    """True if all a line has is planned works: called "Planned ...", or every notice names its
+    own days (e.g. "Sunday 27, Monday 28 and Tuesday 29 December, no service between ...").
+    Those were texted with their dates when they started, so no morning text repeats them."""
+    if "planned" in (status.get("summary") or "").lower():
+        return True
+    reasons = status.get("reasons") or []
+    return bool(reasons) and all(notice_dates({"reasons": [r]}) for r in reasons)
+
+
 def send_morning(state, dry_run, now=None):
     """Each morning, one text for lines that are still disrupted (a disruption is only texted
     when it starts and when it ends). Not for one whose start was already texted this morning."""
     now = now or datetime.now(UK)
     current = {k: v for k, v in state.items() if not k.startswith("_")}
     disrupted = {k: dict(v) for k, v in current.items() if not v.get("ok", True) and not v.get("planned")
+                 and not only_planned_works(v)
                  and not (v.get("alerted") and datetime.fromisoformat(v["alerted"]).date() == now.date())}
     if not disrupted:
         return
